@@ -1,7 +1,7 @@
 // Node-API shot renderer (plan Phase 3 / design decision 2-3): bundles ONCE, reuses ONE browser,
 // renders each shot as out/story/shots/<id>.mp4 with a hash cache, then concatenates with ffmpeg.
 // Usage:
-//   node scripts/render-shots.mjs [--shots=all|1,2,3] [--preset=draft|final|lite|preview]
+//   node scripts/render-shots.mjs [--shots=all|1,2,3] [--preset=draft|final|lite|preview|block]
 //        [--format=png|jpeg] [--concurrency=1] [--no-concat]
 import { selectComposition, renderMedia } from "@remotion/renderer";
 import { execFileSync } from "node:child_process";
@@ -104,7 +104,7 @@ if (DO_CONCAT && rendered.length === shotCount && totalSkipped + totalRendered =
 }
 
 const lastBench = fs.existsSync("out/story/bench.json") ? JSON.parse(fs.readFileSync("out/story/bench.json", "utf8")) : null;
-if (lastBench?.fps) {
+if (lastBench?.fps && lastBench.preset === PRESET) {
   const f = SHOTS.reduce((a, s) => a + (shotEnd(s.id) - shotStart(s.id)), 0);
   console.log(`estimate: ${f} frames at ${lastBench.fps} fps (${lastBench.preset} bench) = ${(f / lastBench.fps / 60).toFixed(1)} min`);
 }

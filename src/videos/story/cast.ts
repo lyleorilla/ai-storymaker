@@ -14,6 +14,7 @@ import {
 } from "./story";
 import { NOINK } from "./ink";
 import { cardShade, blobMaterial, CARD_K } from "./cardshade";
+import { PROF, notePool } from "./prof";
 
 // ---------------- canvas pool ----------------
 type Entry = { cv: HTMLCanvasElement; tex: THREE.CanvasTexture; w: number; h: number };
@@ -45,7 +46,8 @@ export class Pool {
         e = i >= 0 ? this.free.splice(i, 1)[0] : makeEntry(r.w, r.h);
         const g = e.cv.getContext("2d")!;
         g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, e.w, e.h); g.setTransform(r.k, 0, 0, r.k, 0, 0);
-        r.draw(new Pen(g));
+        if (PROF) { const t0 = performance.now(); r.draw(new Pen(g)); notePool(performance.now() - t0); }
+        else r.draw(new Pen(g));
         e.tex.needsUpdate = true;
         this.live.set(key, e);
       }

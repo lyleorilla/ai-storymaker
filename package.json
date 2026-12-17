@@ -37,9 +37,11 @@
     "postinstall": "sh scripts/patch-ffmpeg.sh node_modules/@remotion/compositor-darwin-x64",
     "patch:ffmpeg": "sh scripts/patch-ffmpeg.sh node_modules/@remotion/compositor-darwin-x64",
     "bench": "TEMP=$HOME/remotion-tmp TMP=$HOME/remotion-tmp TMPDIR=$HOME/remotion-tmp node scripts/bench.mjs",
+    "ablate": "TEMP=$HOME/remotion-tmp TMP=$HOME/remotion-tmp TMPDIR=$HOME/remotion-tmp node scripts/ablate.mjs",
     "render:shot": "TEMP=$HOME/remotion-tmp TMP=$HOME/remotion-tmp TMPDIR=$HOME/remotion-tmp node scripts/render-shots.mjs",
     "render:all": "TEMP=$HOME/remotion-tmp TMP=$HOME/remotion-tmp TMPDIR=$HOME/remotion-tmp node scripts/render-shots.mjs --shots=all",
     "final": "TEMP=$HOME/remotion-tmp TMP=$HOME/remotion-tmp TMPDIR=$HOME/remotion-tmp node scripts/render-shots.mjs --shots=all --preset=final",
+    "render:block": "TEMP=$HOME/remotion-tmp TMP=$HOME/remotion-tmp TMPDIR=$HOME/remotion-tmp node scripts/render-shots.mjs --shots=all --preset=block",
     "clean": "node scripts/clean.mjs"
   },
   "allowScripts": {

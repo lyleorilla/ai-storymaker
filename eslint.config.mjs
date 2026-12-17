@@ -3,6 +3,10 @@ import { config } from "@remotion/eslint-config-flat";
 export default [
   ...config,
   {
+    // external reference repos (gitignored): upstream code, not ours to lint
+    ignores: ["reference/**"],
+  },
+  {
     files: ["scripts/**/*.mjs"],
     languageOptions: { globals: { console: "readonly", process: "readonly", setTimeout: "readonly", clearTimeout: "readonly", WebSocket: "readonly" } },
   },

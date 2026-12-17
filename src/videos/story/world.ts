@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { staticFile } from "remotion";
-import { PERF } from "./perf";
+import { PERF, ABLATE, NO_STATIC } from "./perf";
 import { Batch, Strand, boxGeo, V, lam, buildTown, flagTex, Kit, Ray, kitClone } from "./build";
 import { beam, bed, rep, ctex, planksHD, beamHD, stoneHD, cobbleHD, grassHD, chainHD, waterNear, waterFar, cloudHD } from "./paint";
 import { Pen, fxSign } from "./toon";
@@ -112,6 +112,7 @@ export class World {
   private sign = new THREE.Group();
   private frustum = new THREE.Frustum();
   private m4 = new THREE.Matrix4(); private v = new THREE.Vector3(); private sph = new THREE.Sphere();
+  private bedKeep: THREE.Object3D[] = [];
 
   constructor(kit: Kit) {
     const R = this.root, M: Mats = {};
@@ -140,9 +141,9 @@ export class World {
     for (const m of [this.sunDisc, this.sunHalo]) { m.frustumCulled = false; m.layers.set(NOINK); R.add(m); }
     this.hemi = new THREE.HemisphereLight("#cfe6ff", "#6c5c8c", 1.1);
     this.sun = new THREE.DirectionalLight("#fff0d6", 2.6);
-    this.sun.castShadow = true;
+    this.sun.castShadow = PERF.shadowScale > 0; // shadowScale 0 = ablation only (bench/ablate), never a preset value
     {
-      const sm = Math.round(4096 * PERF.shadowScale);
+      const sm = Math.max(16, Math.round(4096 * PERF.shadowScale));
       this.sun.shadow.mapSize.set(sm, sm);
     }
     this.fill = new THREE.DirectionalLight("#9fb8ff", 0.35);
@@ -181,7 +182,12 @@ export class World {
       for (const [x0, x1] of [[-600, -4.6], [4.6, 600]]) b.add(boxGeo(V(x0, D0, s < 0 ? -30.5 : 30), V(x1, D0 + 0.75, s < 0 ? -30 : 30.5), 2), M.cope);
       b.add(boxGeo(V(-600, D0 - 0.05, s < 0 ? -30.6 : 29.4), V(600, D0 + 0.02, s < 0 ? -29.4 : 30.6), 2), M.cope);
     }
-    b.add(quadUp(-900, 900, -30, 30, 225, 7.5, -0.6 - D0), M.bed);
+    // the river-bed quad gets its own Batch so the simpleWorld ablation can keep it alone (NO_STATIC below)
+    const bedBatch = new Batch();
+    bedBatch.add(quadUp(-900, 900, -30, 30, 225, 7.5, -0.6 - D0), M.bed);
+    const nBed = R.children.length;
+    bedBatch.build(R);
+    for (let i = nBed; i < R.children.length; i++) this.bedKeep.push(R.children[i]);
     // towers: twin stone columns on plinths, lintel, cornice, pyramid caps, iron saddles; flag poles
     for (const zc of [-27, 27]) {
       for (const xc of [-3.35, 3.35]) {
@@ -327,6 +333,12 @@ export class World {
       o.position.set(...fg.pos); o.rotation.y = fg.yaw ?? 0; o.visible = false;
       this.fgs.push({ o, a: fg.a, b: fg.b }); R.add(o);
     }
+    if (NO_STATIC) {
+      // ablation only (inputProps {ablate:"simpleWorld"|"empty"}): static content is never drawn;
+      // simpleWorld keeps exactly the single river-bed quad, empty keeps nothing
+      R.traverse((o) => { if ((o as THREE.Mesh).isMesh || (o as THREE.Sprite).isSprite) o.visible = false; });
+      if (ABLATE === "simpleWorld") for (const o of this.bedKeep) o.visible = true;
+    }
   }
 
   /** camera-relative sun, frozen per shot: the shot's mean view direction turned by az toward screen right, lifted by el */
@@ -381,7 +393,7 @@ export class World {
     this.sky.position.copy(cam.position);
     untone(L.fog, this.fog.color); this.fog.near = L.fogNear; this.fog.far = L.fogFar;
     scene.fog = this.fog; scene.background = null;
-    const showSun = s.light === "golden";
+    const showSun = s.light === "golden" && !NO_STATIC;
     this.sunDisc.visible = this.sunHalo.visible = showSun;
     if (showSun) {
       this.sunDisc.position.copy(cam.position).addScaledVector(sunDir, 900);
@@ -389,7 +401,7 @@ export class World {
       this.sunHalo.position.copy(this.sunDisc.position); this.sunHalo.scale.setScalar(2 * 900 * Math.tan(THREE.MathUtils.degToRad(24)));
       (this.sunHalo.material as THREE.SpriteMaterial).color.set(L.sunDisc).multiplyScalar(1.3);
     }
-    for (let i = 0; i < this.clouds.length; i++) {
+    if (!NO_STATIC) for (let i = 0; i < this.clouds.length; i++) {
       const m = this.clouds[i], mat = m.material as THREE.MeshBasicMaterial;
       m.lookAt(cam.position.x, m.position.y, cam.position.z);
       mat.map = this.cloudMaps[s.light][i % 4];
@@ -399,16 +411,19 @@ export class World {
     untone(wc.near, W.wNearC.value); untone(wc.mid, W.wMidC.value); untone(wc.far, W.wFarC.value);
     untone(wc.crest, W.wCrest.value); untone(wc.trough, W.wTrough.value); untone(wc.glint, W.wGlint.value);
     W.wShade.value.set(...wc.shade); W.wTime.value = t;
+    if (ABLATE === "empty") return focus; // ablation: camera + light + uniforms only, composer chain over an empty scene
     // ---- foreground framing objects: inside their frames AND their own shot (so a crossfade layer never shows them) ----
-    for (const g of this.fgs) g.o.visible = f >= g.a && f < g.b && g.a < s.b && g.b > s.a;
+    for (const g of this.fgs) g.o.visible = !NO_STATIC && f >= g.a && f < g.b && g.a < s.b && g.b > s.a;
     // ---- bridge ----
-    this.poseBridge(b, t, tau, id);
-    this.sign.visible = id >= 14;
-    for (const sm of this.smoke) {
-      const u = (t * 0.11 + sm.k) % 1, sz = 3 + u * 9;
-      sm.m.position.set(sm.top[0] - u * 18, sm.top[1] + u * 13 + u * u * 4, sm.top[2] + u * 3);
-      sm.m.scale.set(sz, sz, 1); sm.m.quaternion.copy(cam.quaternion);
-      sm.mat.opacity = 0.85 * (1 - u) ** 1.2;
+    if (!NO_STATIC) {
+      this.poseBridge(b, t, tau, id);
+      this.sign.visible = id >= 14;
+      for (const sm of this.smoke) {
+        const u = (t * 0.11 + sm.k) % 1, sz = 3 + u * 9;
+        sm.m.position.set(sm.top[0] - u * 18, sm.top[1] + u * 13 + u * u * 4, sm.top[2] + u * 3);
+        sm.m.scale.set(sz, sz, 1); sm.m.quaternion.copy(cam.quaternion);
+        sm.mat.opacity = 0.85 * (1 - u) ** 1.2;
+      }
     }
     // ---- cast + effects ----
     const right = V(0, 0, 0).setFromMatrixColumn(cam.matrixWorld, 0);

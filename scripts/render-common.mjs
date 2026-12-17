@@ -31,13 +31,22 @@ export const arg = (k, d) => {
 export const bundleOnce = async (onProgress = () => {}) =>
   bundle({ entryPoint: "src/index.ts", onProgress });
 
-/** open the render browser; --gl=angle first, swiftshader fallback (plan: render rule) */
+/** open the render browser; --gl=angle first, swiftshader fallback (plan: render rule).
+ *  Phase 3.5: REMOTION_HEADLESS=0 runs Brave headed (window server compositor) — measurement only. */
 export const openRenderBrowser = async (logLevel = "error") => {
+  const headless = process.env.REMOTION_HEADLESS !== "0";
+  const forced = process.env.REMOTION_GL; // Phase 3.5 measurement override: "swiftshader" | "angle"
+  // Phase 3.5 measurement: disable Remotion's shared-memory frame capture (Brave 150 supports it;
+  // on this GPU the shared-memory path costs ~2.7 s per screenshot vs ~0.1 s for the plain path)
+  const flags = process.env.REMOTION_NO_SMC === "1" ? { "remotion-shared-memory-capture": false } : undefined;
+  if (forced) {
+    return { browser: await openBrowser("chrome", { browserExecutable: BROWSER_EXECUTABLE, headless, chromiumOptions: { gl: forced, flags }, logLevel }), gl: forced };
+  }
   try {
-    return { browser: await openBrowser("chrome", { browserExecutable: BROWSER_EXECUTABLE, chromiumOptions: { gl: "angle" }, logLevel }), gl: "angle" };
+    return { browser: await openBrowser("chrome", { browserExecutable: BROWSER_EXECUTABLE, headless, chromiumOptions: { gl: "angle", flags }, logLevel }), gl: "angle" };
   } catch (e) {
     console.error(`--gl=angle failed (${String(e).slice(0, 120)}); retrying with --gl=swiftshader`);
-    return { browser: await openBrowser("chrome", { browserExecutable: BROWSER_EXECUTABLE, chromiumOptions: { gl: "swiftshader" }, logLevel }), gl: "swiftshader" };
+    return { browser: await openBrowser("chrome", { browserExecutable: BROWSER_EXECUTABLE, headless, chromiumOptions: { gl: "swiftshader", flags }, logLevel }), gl: "swiftshader" };
   }
 };
 
