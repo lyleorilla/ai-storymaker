@@ -8,7 +8,7 @@
 // Place changes crossfade by stacking a second canvas for the fade frames; the hook ends on a 4-frame white flash.
 import React, { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
-import { AbsoluteFill, CalculateMetadataFunction, continueRender, delayRender, getInputProps, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Audio, CalculateMetadataFunction, Sequence, staticFile, continueRender, delayRender, getInputProps, useCurrentFrame, useVideoConfig } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer } from "@react-three/postprocessing";
@@ -19,7 +19,8 @@ import { LensBlur, GrainEffect } from "./lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH, gradeFor } from "./grade";
 import { Kit } from "./build";
 import { TOTAL, FLASH_AT, SHOTS, XFADE, layersAt, dofAt } from "./story";
-import { PERF, PERF_PRESETS, PHASE5_CROWD, PHASE5_SET } from "./perf";
+import { PERF, PERF_PRESETS, PHASE5_CROWD, PHASE5_SET, PHASE7_TIMELINE } from "./perf";
+import { beatAtFrame } from "../../pipeline/timeline";
 import { buildSet } from "../../lib/sets";
 import { PROF, beginFrame, endFrame, installProfiling, markUpdate } from "./prof";
 
@@ -54,6 +55,20 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   const { camera, scene, gl } = useThree();
   const world = useMemo(() => new World(kit), [kit]);
   const phase5Group = useMemo(() => (PHASE5_SET ? buildSet(PHASE5_SET, { crowd: PHASE5_CROWD }) : null), []);
+  const timelineGroups = useMemo(() => {
+    if (!PHASE7_TIMELINE) return null;
+    const map = new Map<string, THREE.Group>();
+    const root = new THREE.Group();
+    for (const b of PHASE7_TIMELINE.beats) {
+      const key = `${b.set}:${b.crowd}`;
+      if (!map.has(key)) {
+        const g = buildSet(b.set, { crowd: b.crowd });
+        map.set(key, g);
+        root.add(g);
+      }
+    }
+    return { root, map };
+  }, []);
   const target = useMemo(() => new THREE.Vector3(), []);
   const on = useMemo(toggles, []);
   const fx = useMemo(() => ({
@@ -88,6 +103,18 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   if (PROF) beginFrame(gl, f);
   const t0 = PROF ? performance.now() : 0;
   target.copy(world.update(id, f, cam, scene));
+  if (PHASE7_TIMELINE && timelineGroups) {
+    const b = beatAtFrame(PHASE7_TIMELINE, f);
+    const activeKey = `${b.set}:${b.crowd}`;
+    for (const [k, g] of timelineGroups.map) g.visible = k === activeKey;
+    const t = (f - b.startFrame) / Math.max(1, b.durationFrames);
+    if (b.shot === "close") cam.position.set(0, 1.4, 3.2);
+    else if (b.shot === "medium") cam.position.set(0.6, 1.6, 5.2);
+    else if (b.shot === "establishing") cam.position.set(0, 4.5, 11);
+    else if (b.shot === "tracking") cam.position.set(-2 + t * 4, 2.0, 6.5);
+    else cam.position.set(0, 2.4, 8.5);
+    cam.lookAt(0, 1.0, 0);
+  }
   noInkFallback(world.root);
   // thin-lens focus: distance along the view axis to the shot's focus point (default: the camera's look target)
   const d = dofAt(f);
@@ -101,7 +128,7 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   useFrame(() => { if (PROF) endFrame(gl); }, 2);
   return (
     <>
-      <primitive object={phase5Group ?? world.root} dispose={null} />
+      <primitive object={timelineGroups?.root ?? phase5Group ?? world.root} dispose={null} />
       {post}
     </>
   );
@@ -131,9 +158,14 @@ export const shotEnd = (shotId: number): number =>
 export const shotFrames = (shotId: number): number => shotEnd(shotId) - shotStart(shotId);
 
 /** calculateMetadata for the StoryShort composition: per-shot duration + 540x960 for PERF=preview */
-export const storyCompMetadata: CalculateMetadataFunction<{ shotId?: number; perf?: string }> = ({ props }) => {
-  const meta: { durationInFrames?: number; width?: number; height?: number } = {};
-  if (props?.shotId) meta.durationInFrames = shotFrames(props.shotId);
+export const storyCompMetadata: CalculateMetadataFunction<{ shotId?: number; perf?: string; timeline?: { totalFrames: number; fps: number } }> = ({ props }) => {
+  const meta: { durationInFrames?: number; fps?: number; width?: number; height?: number } = {};
+  if (props?.timeline) {
+    meta.durationInFrames = props.timeline.totalFrames;
+    meta.fps = props.timeline.fps;
+  } else if (props?.shotId) {
+    meta.durationInFrames = shotFrames(props.shotId);
+  }
   if (PERF_PRESETS[props?.perf ?? ""]?.halfRes) { meta.width = 540; meta.height = 960; }
   return meta;
 };
@@ -147,8 +179,23 @@ export const StoryShort: React.FC = () => {
   const flash = f >= FLASH_AT && f < FLASH_AT + 4 ? [1, 0.75, 0.45, 0.2][f - FLASH_AT] : 0;
   return (
     <AbsoluteFill style={{ background: "#cfe3f2" }}>
-      {layersAt(f).map((l, i) => <ShotView key={i ? "over" : "base"} id={l.id} kit={kit} alpha={l.alpha} />)}
-      {flash > 0 && <AbsoluteFill style={{ background: "#ffffff", opacity: flash }} />}
+      {PHASE7_TIMELINE ? (
+        <>
+          <ShotView id={1} kit={kit} alpha={1} />
+          {PHASE7_TIMELINE.beats.map((b) =>
+            b.audioFile ? (
+              <Sequence key={b.id} from={b.startFrame} durationInFrames={b.durationFrames}>
+                <Audio src={staticFile(b.audioFile.replace(/^\//, ""))} />
+              </Sequence>
+            ) : null,
+          )}
+        </>
+      ) : (
+        <>
+          {layersAt(f).map((l, i) => <ShotView key={i ? "over" : "base"} id={l.id} kit={kit} alpha={l.alpha} />)}
+          {flash > 0 && <AbsoluteFill style={{ background: "#ffffff", opacity: flash }} />}
+        </>
+      )}
     </AbsoluteFill>
   );
 };
