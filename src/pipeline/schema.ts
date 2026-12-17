@@ -1,6 +1,15 @@
 export type DurationOption = 30 | 45 | 60;
+export type LanguageCode = 'tl' | 'en';
 export type ShotHint = 'wide' | 'medium' | 'close' | 'establishing' | 'tracking';
 export type StoryMood = 'warm' | 'tense' | 'melancholy' | 'hopeful' | 'dramatic';
+
+export const ALLOWED_SETS = ['street-market', 'house-interior', 'open-field', 'stage'] as const;
+export type SetId = (typeof ALLOWED_SETS)[number];
+
+export const WPS_BY_LANG: Record<LanguageCode, number> = {
+  tl: 3.2,
+  en: 3.7,
+};
 
 export interface BeatSpec {
   id: string;
@@ -19,6 +28,7 @@ export interface BeatSpec {
 export interface StoryScript {
   title: string;
   duration: DurationOption;
+  lang?: LanguageCode;
   mood?: StoryMood;
   beats: BeatSpec[];
 }
@@ -26,6 +36,7 @@ export interface StoryScript {
 const VALID_DURATIONS = new Set<number>([30, 45, 60]);
 const VALID_SHOTS = new Set<string>(['wide', 'medium', 'close', 'establishing', 'tracking']);
 const VALID_MOODS = new Set<string>(['warm', 'tense', 'melancholy', 'hopeful', 'dramatic']);
+const ALLOWED_SET_LOOKUP = new Set<string>(ALLOWED_SETS);
 
 function isNonEmptyString(v: unknown): v is string {
   return typeof v === 'string' && v.trim().length > 0;
@@ -36,21 +47,27 @@ export function countWords(text: string): number {
   return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
-export function wordBudget(duration: DurationOption): { min: number; max: number; wps: number } {
-  const wps = 2.5;
+export function wordBudget(duration: DurationOption, lang: LanguageCode = 'tl', wpsOverride?: number) {
+  const wps = wpsOverride ?? WPS_BY_LANG[lang];
+  const target = duration * wps;
   return {
     wps,
-    min: Math.floor(duration * 1.5),
-    max: Math.ceil(duration * 3.0),
+    target,
+    warnMin: Math.floor(target * 0.9),
+    warnMax: Math.ceil(target * 1.1),
+    min: Math.floor(target * 0.75),
+    max: Math.ceil(target * 1.25),
   };
 }
 
 export function validateScript(
   input: unknown,
-): { ok: true; data: StoryScript } | { ok: false; errors: string[] } {
+  opts?: { lang?: LanguageCode; wps?: number },
+): { ok: true; data: StoryScript; warnings: string[] } | { ok: false; errors: string[]; warnings: string[] } {
   const errors: string[] = [];
+  const warnings: string[] = [];
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
-    return { ok: false, errors: ['Root must be a JSON object'] };
+    return { ok: false, errors: ['Root must be a JSON object'], warnings };
   }
 
   const obj = input as Record<string, unknown>;
@@ -59,6 +76,8 @@ export function validateScript(
   if (typeof obj.duration !== 'number' || !VALID_DURATIONS.has(obj.duration)) {
     errors.push('duration must be 30, 45, or 60');
   }
+
+  const lang: LanguageCode = obj.lang === 'en' ? 'en' : opts?.lang ?? 'tl';
 
   if (obj.mood !== undefined && (!isNonEmptyString(obj.mood) || !VALID_MOODS.has(obj.mood))) {
     errors.push(`mood must be one of: ${[...VALID_MOODS].join(', ')}`);
@@ -90,7 +109,13 @@ export function validateScript(
         totalWords += countWords(bt.narration);
       }
 
-      if (!isNonEmptyString(bt.set)) errors.push(`beats[${i}].set must be a non-empty string`);
+      if (!isNonEmptyString(bt.set)) {
+        errors.push(`beats[${i}].set must be a non-empty string`);
+      } else if (!ALLOWED_SET_LOOKUP.has(bt.set)) {
+        warnings.push(`beats[${i}].set "${bt.set}" unknown; falling back to "stage"`);
+        bt.set = 'stage';
+      }
+
       if (!isNonEmptyString(bt.light)) errors.push(`beats[${i}].light must be a non-empty string`);
 
       if (!Array.isArray(bt.cast) || bt.cast.some((c) => !isNonEmptyString(c))) {
@@ -121,12 +146,18 @@ export function validateScript(
   }
 
   if (typeof obj.duration === 'number' && VALID_DURATIONS.has(obj.duration) && Array.isArray(obj.beats) && obj.beats.length > 0) {
-    const budget = wordBudget(obj.duration as DurationOption);
+    const budget = wordBudget(obj.duration as DurationOption, lang, opts?.wps);
     if (totalWords < budget.min || totalWords > budget.max) {
-      errors.push(`total narration words (${totalWords}) outside budget [${budget.min}, ${budget.max}] for ${obj.duration}s`);
+      errors.push(
+        `total narration words (${totalWords}) outside +-25% budget [${budget.min}, ${budget.max}] for ${obj.duration}s (${lang} @ ${budget.wps} WPS)`,
+      );
+    } else if (totalWords < budget.warnMin || totalWords > budget.warnMax) {
+      warnings.push(
+        `total narration words (${totalWords}) outside +-10% target [${budget.warnMin}, ${budget.warnMax}] for ${obj.duration}s (${lang} @ ${budget.wps} WPS)`,
+      );
     }
   }
 
-  if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, data: input as StoryScript };
+  if (errors.length > 0) return { ok: false, errors, warnings };
+  return { ok: true, data: input as StoryScript, warnings };
 }

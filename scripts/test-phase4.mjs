@@ -13,8 +13,9 @@ const VALID_SCRIPT = {
   beats: [
     {
       id: 'b1',
-      narration: 'High above the quiet valley, Arthur wound his final brass pocket watch.',
-      set: 'clock_workshop',
+      narration:
+        'High above the quiet green valley, old Arthur carefully wound his final brass pocket watch by the warm window light.',
+      set: 'house-interior',
       light: 'amber_lamp',
       cast: ['arthur'],
       crowd: 0,
@@ -22,8 +23,9 @@ const VALID_SCRIPT = {
     },
     {
       id: 'b2',
-      narration: 'Dust danced in the warm lamplight as tiny gears clicked into place.',
-      set: 'clock_workshop',
+      narration:
+        'Dust danced in the warm amber lamplight as the tiny golden gears clicked smoothly and steadily into place.',
+      set: 'house-interior',
       light: 'amber_lamp',
       cast: ['arthur'],
       crowd: 0,
@@ -32,8 +34,9 @@ const VALID_SCRIPT = {
     },
     {
       id: 'b3',
-      narration: 'Outside, the evening train whistled, carrying his apprentice up the steep hill.',
-      set: 'mountain_station',
+      narration:
+        'Outside, the evening train whistled loudly, carrying his eager young apprentice up the steep winding mountain path.',
+      set: 'open-field',
       light: 'dusk_blue',
       cast: ['elena'],
       crowd: 4,
@@ -41,8 +44,9 @@ const VALID_SCRIPT = {
     },
     {
       id: 'b4',
-      narration: 'Arthur placed the ticking watch in Elena hands and smiled with pride.',
-      set: 'clock_workshop',
+      narration:
+        'Arthur gently placed the ticking pocket watch in Elena hands and smiled with quiet, deep, lasting pride.',
+      set: 'unknown_custom_set',
       light: 'amber_lamp',
       cast: ['arthur', 'elena'],
       crowd: 0,
@@ -54,8 +58,13 @@ const VALID_SCRIPT = {
 
 const TEST_CFG = { baseUrl: 'https://mock.local/v1', apiKey: 'secret-api-key-123', model: 'mock-model' };
 
-test('1. validateScript accepts valid beat-model script and rejects bad duration/budget', () => {
-  assert.equal(validateScript(VALID_SCRIPT).ok, true);
+test('1. validateScript accepts valid beat-model script, falls back unknown set to stage, and rejects bad duration/budget', () => {
+  const ok = validateScript(structuredClone(VALID_SCRIPT));
+  assert.equal(ok.ok, true);
+  if (ok.ok) {
+    assert.equal(ok.data.beats[3].set, 'stage');
+    assert.ok(ok.warnings.some((w) => w.includes('falling back to "stage"')));
+  }
 
   const bad = structuredClone(VALID_SCRIPT);
   bad.duration = 25;
