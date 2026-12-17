@@ -11,6 +11,7 @@ export interface SharedMaterials {
   stone: THREE.MeshToonMaterial;
   curtain: THREE.MeshToonMaterial;
   trim: THREE.MeshToonMaterial;
+  awning: THREE.MeshToonMaterial;
 }
 
 let cached: SharedMaterials | null = null;
@@ -18,16 +19,18 @@ let cached: SharedMaterials | null = null;
 export function getSharedMaterials(): SharedMaterials {
   if (cached) return cached;
   cached = {
-    ground: new THREE.MeshToonMaterial({ color: 0x4b5563 }),
-    wall: new THREE.MeshToonMaterial({ color: 0xe5e7eb }),
-    wood: new THREE.MeshToonMaterial({ color: 0x92400e }),
+    ground: new THREE.MeshToonMaterial({ color: 0xd9b99b }),
+    wall: new THREE.MeshToonMaterial({ color: 0xfde68a }),
+    wood: new THREE.MeshToonMaterial({ color: 0xb45309 }),
     accent: new THREE.MeshToonMaterial({ color: 0xf59e0b }),
-    foliage: new THREE.MeshToonMaterial({ color: 0x15803d }),
-    crowd: new THREE.MeshToonMaterial({ color: 0x3b82f6 }),
-    roof: new THREE.MeshToonMaterial({ color: 0xb91c1c }),
-    stone: new THREE.MeshToonMaterial({ color: 0x6b7280 }),
-    curtain: new THREE.MeshToonMaterial({ color: 0x7f1d1d }),
-    trim: new THREE.MeshToonMaterial({ color: 0xfef3c7 }),
+    foliage: new THREE.MeshToonMaterial({ color: 0x22c55e }),
+    crowd: new THREE.MeshToonMaterial({ color: 0x2563eb }),
+    roof: new THREE.MeshToonMaterial({ color: 0xef4444 }),
+    stone: new THREE.MeshToonMaterial({ color: 0xd6c7b2 }),
+    curtain: new THREE.MeshToonMaterial({ color: 0xdc2626 }),
+    trim: new THREE.MeshToonMaterial({ color: 0xfffbeb }),
+    // White base so InstancedMesh.setColorAt() tints cleanly without multiplying against red
+    awning: new THREE.MeshToonMaterial({ color: 0xffffff }),
   };
   return cached;
 }

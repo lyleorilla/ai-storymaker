@@ -47,12 +47,14 @@ export function buildSet(setId: SetId, opts?: { crowd?: number }): THREE.Group {
       mats.roof,
       'storefront-roofs',
     );
-    // Instanced stalls + awnings
+    // Instanced stalls + multi-colored awnings (red, yellow, blue, green, coral)
     const stallGeo = new THREE.BoxGeometry(2.2, 1.1, 1.3);
     const awningGeo = new THREE.BoxGeometry(2.4, 0.18, 1.6);
     const stalls = new THREE.InstancedMesh(stallGeo, mats.wood, 5);
-    const awnings = new THREE.InstancedMesh(awningGeo, mats.roof, 5);
+    const awnings = new THREE.InstancedMesh(awningGeo, mats.awning, 5);
+    const awningPalette = [0xef4444, 0xfacc15, 0x3b82f6, 0x22c55e, 0xf97316];
     const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
     for (let i = 0; i < 5; i++) {
       const x = -6 + i * 3;
       dummy.position.set(x, 0.55, -3.4);
@@ -63,9 +65,18 @@ export function buildSet(setId: SetId, opts?: { crowd?: number }): THREE.Group {
       dummy.rotation.set(0.25, 0, 0);
       dummy.updateMatrix();
       awnings.setMatrixAt(i, dummy.matrix);
+      awnings.setColorAt(i, color.setHex(awningPalette[i % awningPalette.length]));
     }
     stalls.instanceMatrix.needsUpdate = true;
     awnings.instanceMatrix.needsUpdate = true;
+    if (awnings.instanceColor) awnings.instanceColor.needsUpdate = true;
+    // Decorative planter bushes along sidewalk
+    addMerged(
+      group,
+      [placeBox(0.9, 0.7, 0.9, -8.5, 0.45, -2.5), placeBox(0.9, 0.7, 0.9, 8.5, 0.45, -2.5)],
+      mats.foliage,
+      'market-plants',
+    );
     group.add(stalls, awnings);
   } else if (setId === 'house-interior') {
     // Back + side walls with window frame
