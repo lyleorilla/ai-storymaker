@@ -19,6 +19,7 @@ import { LensBlur, GrainEffect } from "./lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH, gradeFor } from "./grade";
 import { Kit } from "./build";
 import { TOTAL, FLASH_AT, SHOTS, layersAt, dofAt } from "./story";
+import { PERF } from "./perf";
 
 export const BRIDGE_FRAMES = TOTAL;
 
@@ -30,7 +31,7 @@ const toggles = (): PostToggles => ({ ink: true, lens: true, pre: true, bloom: t
  *  whatever the output size, so the glow keeps the same size relative to the frame (e-fold ~30 px at 1080p,
  *  ~1.5 % of the frame height) at 540, 1080 and 1440 widths. ADD blend: HDR-safe (SCREEN darkens values > 1). */
 const makeBloom = () => {
-  const b = new BloomEffect({ blendFunction: BlendFunction.ADD, intensity: 0.5, luminanceThreshold: 1.0, luminanceSmoothing: 0.2, mipmapBlur: true, levels: 6, radius: 0.6 });
+  const b = new BloomEffect({ blendFunction: BlendFunction.ADD, intensity: 0.5, luminanceThreshold: 1.0, luminanceSmoothing: 0.2, mipmapBlur: true, levels: PERF.bloomLevels, radius: 0.6 });
   const mip = b.mipmapBlurPass;
   const setSize = mip.setSize.bind(mip);
   mip.setSize = (w: number, h: number) => setSize(Math.round((1920 * w) / Math.max(h, 1)), 1920);
@@ -55,18 +56,22 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   const fx = useMemo(() => ({
     ink: new InkPass(scene, camera as THREE.PerspectiveCamera),
     lens: new LensBlur({ maxCoC: 24, nearScale: 1.2 }),
-    bloom: makeBloom(),
+    bloom: PERF.bloomLevels > 0 ? makeBloom() : null,
     tone: new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL }),
     grade: new GradeEffect(GRADES.day, GRADE_STRENGTH.day),
     grain: new GrainEffect({ amount: 0.025, cellPx: 1.5 }), // film grain, OFF by default (inputProps post.grain): the reference measures no grain and it quadruples the file size
   }), [camera, scene]);
   useEffect(() => () => fx.ink.dispose(), [fx]);
+  // PERF.lensPasses=false (draft/lite) never mounts the DOF passes at all — a whole-run constant,
+  // so the composer never rebuilds mid-video. In `final` the passes always run and the shader's
+  // cInf<0.25 early-out handles no-DOF frames (measured pixel-identical; toggling pass.enabled
+  // or remounting mid-sequence corrupts later frames on this stack, so runtime skipping is OFF).
   const post = useMemo(() => (
-    <EffectComposer multisampling={4}>
+    <EffectComposer multisampling={PERF.msaa}>
       {on.ink ? <primitive object={fx.ink} dispose={null} /> : null}
-      {on.lens && on.pre ? <primitive object={fx.lens.pre} dispose={null} /> : null}
-      {on.lens ? <primitive object={fx.lens.main} dispose={null} /> : null}
-      {on.bloom ? <primitive object={fx.bloom} dispose={null} /> : null}
+      {PERF.lensPasses && on.pre ? <primitive object={fx.lens.pre} dispose={null} /> : null}
+      {PERF.lensPasses ? <primitive object={fx.lens.main} dispose={null} /> : null}
+      {PERF.bloomLevels > 0 && on.bloom && fx.bloom ? <primitive object={fx.bloom} dispose={null} /> : null}
       <primitive object={fx.tone} dispose={null} />
       {on.grade ? <primitive object={fx.grade} dispose={null} /> : null}
       {on.grain ? <primitive object={fx.grain} dispose={null} /> : null}

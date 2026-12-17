@@ -222,6 +222,7 @@ const blob = (out: Stage, x: number, y: number, z: number, sc = 1, k = 1) => {
 };
 
 // ---------------- crowd by shot ----------------
+import { PERF, crowdN, spreadN } from "./perf";
 export type Stage = { places: Place[]; fx: FxPlace[] };
 
 const exprMarch = (id: number, t: number, i: number, tau: number): { expr: Expr; look: number } => {
@@ -244,7 +245,8 @@ const column = (id: number, t: number, b: BridgeState, cam: CamInfo, out: Stage)
   const stopT = SNAP + 0.3, walkT = id === 8 ? Math.min(tau, stopT) : tau;
   const F = front(walkT), ph = marchPhase(walkT), st = stomp(tau);
   const falling = id === 8 && tau >= DROP0;
-  for (let i = 0; i < COUNT; i++) {
+  const nCount = crowdN(COUNT);
+  for (let i = 0; i < nCount; i++) {
     const row = i >> 2, x0 = FILES[i & 3] + (hh(i) - 0.5) * 0.08, z = F + row * ROW_GAP + (hh(i, 2) - 0.5) * 0.1;
     let x = x0, y = Math.abs(z) <= 30 ? deckY(z, b) : D0;
     const who: Who = { i, o: SOLDIER[vOf(i)], okey: `s${vOf(i)}` };
@@ -332,11 +334,12 @@ const puddle = (p: Pen) => { p.ell(150, 75, 140, 58, "#6f97c6", 0); p.ell(120, 6
 /** the extras hold still and only cheer on cue: "pride of the whole town", "like a crowd of tourists" */
 const CHEER: [number, number][] = [[8.01 - LEAD, 9.45], [65.96 - LEAD, 67.5]];
 const townsfolkAt = (cam: CamInfo, t: number, out: Stage) => {
-  const spots: [number, number][] = [];
+  const all: [number, number][] = [];
   for (let i = 0; i < 26; i++) {
     const bank = i < 13 ? -1 : 1, k = i % 13, sx = k % 2 ? 1 : -1;
-    spots.push([sx * (5.2 + (k >> 1) * 1.7 + hh(i) * 0.6), bank * (31.6 + hh(i, 2) * 3.2)]);
+    all.push([sx * (5.2 + (k >> 1) * 1.7 + hh(i) * 0.6), bank * (31.6 + hh(i, 2) * 3.2)]);
   }
+  const spots = spreadN(all, crowdN(all.length));
   const on = CHEER.some(([a, b]) => t >= a && t < b);
   spots.forEach(([x, z], i) => {
     const kid = i % 5 === 2, o = kid ? KID : FOLK[i % 6], hop = kid && on ? Math.max(0, Math.sin(t * 7 + i)) * 0.18 : 0;
@@ -351,8 +354,9 @@ const townsfolkAt = (cam: CamInfo, t: number, out: Stage) => {
 /** soldiers strolling out of step across the rebuilt bridge (shot 15): own pace kept (sound), poses on ones */
 const tourists = (cam: CamInfo, t: number, out: Stage) => {
   const t0 = 62.08;
-  for (let i = 0; i < 24; i++) {
-    const sp = 0.55 + hh(i) * 0.5, z = -4 + (i / 24) * 28 + hh(i, 2) * 1.5 - sp * (t - t0), x = (hh(i, 3) - 0.5) * 4.0;
+  const nTour = crowdN(24);
+  for (let i = 0; i < nTour; i++) {
+    const sp = 0.55 + hh(i) * 0.5, z = -4 + (i / nTour) * 28 + hh(i, 2) * 1.5 - sp * (t - t0), x = (hh(i, 3) - 0.5) * 4.0;
     const bare = i % 5 === 2, v = vOf(i), who: Who = { i, o: bare ? BARE[v] : SOLDIER[v], okey: `${bare ? "b" : "s"}${v}` };
     const prop = i % 7 === 3 ? "icecream" : bare ? "shako" : null;
     const lick = prop === "icecream" && (t * 0.7 + hh(i, 4)) % 1 < 0.45;
@@ -434,8 +438,9 @@ export const stage = (id: number, t: number, b: BridgeState, cam: CamInfo): Stag
   if (s.crowd === "march" || s.crowd === "fall") column(id, t, b, cam, out);
   if (s.towns) townsfolkAt(cam, t, out);
   if (s.crowd === "water") {
-    const spots: [number, number, number][] = [];
-    for (let i = 0; i < 40; i++) spots.push([FILES[i & 3] * 1.12 + (hh(i, 11) - 0.5) * 0.6, -0.6, -21.6 + (i >> 2) * 1.6 + (hh(i, 12) - 0.5) * 0.7]);
+    const allSpots: [number, number, number][] = [];
+    for (let i = 0; i < 40; i++) allSpots.push([FILES[i & 3] * 1.12 + (hh(i, 11) - 0.5) * 0.6, -0.6, -21.6 + (i >> 2) * 1.6 + (hh(i, 12) - 0.5) * 0.7]);
+    const spots = spreadN(allSpots, crowdN(allSpots.length));
     const happy: Expr[] = ["relief", "relief_open", "smile", "relief"], hurt: Expr[] = ["pained", "dazed", "pained", "dazed"];
     sitters(cam, t, out, spots, (i) => (id === 9 ? happy : hurt)[i % 4], (i) => id === 10 && i % 4 === 1, true);
     flotsam(t, out);

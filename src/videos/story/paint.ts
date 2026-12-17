@@ -1,23 +1,30 @@
 // Hand-painted look textures drawn on canvases (cached): grass, cobbles, stone courses, deck planks, water,
 // river bed, roof tiles, bricks, plaster facades with windows/doors/timber frames, iron chain links.
 import * as THREE from "three";
+import { PERF } from "./perf";
 
 export const rng = (seed: number) => {
   let s = (seed * 9301 + 49297) % 233280 || 1;
   return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
 };
 const cache = new Map<string, THREE.CanvasTexture>();
+/** painted textures at PERF.paintScale resolution: the draw code keeps its original coordinate space
+ *  (the context is pre-scaled), so the pattern content is identical, just rasterised smaller. */
 export const ctex = (key: string, w: number, h: number, draw: (g: CanvasRenderingContext2D, r: () => number) => void) => {
-  let t = cache.get(key);
+  const k = `${key}@${PERF.paintScale}`;
+  let t = cache.get(k);
   if (!t) {
     const cv = document.createElement("canvas");
-    cv.width = w; cv.height = h;
-    draw(cv.getContext("2d")!, rng(key.length * 131 + key.charCodeAt(0)));
+    cv.width = Math.max(2, Math.round(w * PERF.paintScale));
+    cv.height = Math.max(2, Math.round(h * PERF.paintScale));
+    const g = cv.getContext("2d")!;
+    if (PERF.paintScale !== 1) g.scale(PERF.paintScale, PERF.paintScale);
+    draw(g, rng(key.length * 131 + key.charCodeAt(0)));
     t = new THREE.CanvasTexture(cv);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    cache.set(key, t);
+    cache.set(k, t);
   }
   return t;
 };
