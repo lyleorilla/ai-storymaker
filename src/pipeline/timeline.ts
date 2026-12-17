@@ -17,7 +17,6 @@ export interface TimelineBeat {
   kick: boolean;
   audioFile?: string;
   audioDurationSec?: number;
-  backgroundUrl?: string;
 }
 
 export interface BeatTimeline {
@@ -34,7 +33,6 @@ export function buildBeatTimeline(
   opts?: {
     fps?: number;
     beatAudio?: Array<{ file: string; durationSec: number }>;
-    beatBackgrounds?: Record<string, string>;
     pauseSec?: number;
   },
 ): BeatTimeline {
@@ -71,7 +69,6 @@ export function buildBeatTimeline(
       kick: Boolean(b.kick),
       audioFile: audio?.file,
       audioDurationSec: audio?.durationSec,
-      backgroundUrl: opts?.beatBackgrounds?.[b.id],
     };
   });
 

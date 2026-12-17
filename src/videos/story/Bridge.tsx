@@ -8,7 +8,7 @@
 // Place changes crossfade by stacking a second canvas for the fade frames; the hook ends on a 4-frame white flash.
 import React, { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
-import { AbsoluteFill, Audio, CalculateMetadataFunction, Img, Sequence, staticFile, continueRender, delayRender, getInputProps, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Audio, CalculateMetadataFunction, Sequence, staticFile, continueRender, delayRender, getInputProps, useCurrentFrame, useVideoConfig } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer } from "@react-three/postprocessing";
@@ -177,17 +177,10 @@ export const StoryShort: React.FC = () => {
   const kit = useKit();
   if (!kit) return null;
   const flash = f >= FLASH_AT && f < FLASH_AT + 4 ? [1, 0.75, 0.45, 0.2][f - FLASH_AT] : 0;
-  const activeBeat = PHASE7_TIMELINE ? beatAtFrame(PHASE7_TIMELINE, f) : null;
   return (
     <AbsoluteFill style={{ background: "#cfe3f2" }}>
       {PHASE7_TIMELINE ? (
         <>
-          {activeBeat?.backgroundUrl ? (
-            <Img
-              src={staticFile(activeBeat.backgroundUrl.replace(/^\//, ""))}
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
-            />
-          ) : null}
           <ShotView id={1} kit={kit} alpha={1} />
           {PHASE7_TIMELINE.beats.map((b) =>
             b.audioFile ? (
