@@ -1,6 +1,7 @@
 // Performance presets (plan design decision 4). Selected by inputProps `{ perf: "..." }` or the
 // REMOTION_PERF env var (REMOTION_ prefix is required for env vars to reach the Remotion bundle);
 // default "draft". "final" must be visually identical to the original template values.
+import type { SetId } from "../../pipeline/schema";
 import { getInputProps } from "remotion";
 
 export type Perf = {
@@ -27,8 +28,11 @@ export const PERF_PRESETS: Record<string, Perf> = {
   block: { name: "block", msaa: 2, bloomLevels: 3, lensPasses: false, ink: false, paintScale: 0.75, crowdScale: 0, shadowScale: 0 },
 };
 
-type StoryInput = { perf?: string; perfOverride?: Partial<Perf>; ablate?: string; profile?: boolean };
+type StoryInput = { perf?: string; perfOverride?: Partial<Perf>; ablate?: string; profile?: boolean; set?: SetId; crowd?: number };
 const INPUT = getInputProps() as StoryInput;
+
+export const PHASE5_SET: SetId | null = INPUT?.set ?? null;
+export const PHASE5_CROWD: number = INPUT?.crowd ?? 0;
 
 export const PERF_NAME: string = INPUT?.perf ?? process.env.REMOTION_PERF ?? "draft";
 

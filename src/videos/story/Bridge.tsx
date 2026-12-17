@@ -19,7 +19,8 @@ import { LensBlur, GrainEffect } from "./lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH, gradeFor } from "./grade";
 import { Kit } from "./build";
 import { TOTAL, FLASH_AT, SHOTS, XFADE, layersAt, dofAt } from "./story";
-import { PERF, PERF_PRESETS } from "./perf";
+import { PERF, PERF_PRESETS, PHASE5_CROWD, PHASE5_SET } from "./perf";
+import { buildSet } from "../../lib/sets";
 import { PROF, beginFrame, endFrame, installProfiling, markUpdate } from "./prof";
 
 export const BRIDGE_FRAMES = TOTAL;
@@ -52,6 +53,7 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   const f = useCurrentFrame();
   const { camera, scene, gl } = useThree();
   const world = useMemo(() => new World(kit), [kit]);
+  const phase5Group = useMemo(() => (PHASE5_SET ? buildSet(PHASE5_SET, { crowd: PHASE5_CROWD }) : null), []);
   const target = useMemo(() => new THREE.Vector3(), []);
   const on = useMemo(toggles, []);
   const fx = useMemo(() => ({
@@ -99,7 +101,7 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   useFrame(() => { if (PROF) endFrame(gl); }, 2);
   return (
     <>
-      <primitive object={world.root} dispose={null} />
+      <primitive object={phase5Group ?? world.root} dispose={null} />
       {post}
     </>
   );
