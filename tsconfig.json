@@ -10,7 +10,7 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "noUnusedLocals": true
+    "noUnusedLocals": false
   },
-  "exclude": ["remotion.config.ts"]
+  "exclude": ["remotion.config.ts", "reference"]
 }
