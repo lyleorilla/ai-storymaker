@@ -114,6 +114,7 @@ export async function generateScript(
     noCache?: boolean;
     review?: boolean;
     sleepFn?: (ms: number) => Promise<void>;
+    onProgress?: (msg: string) => void;
   },
 ): Promise<{ script: StoryScript; cached: boolean; review: boolean }> {
   let config = opts?.config;
@@ -127,6 +128,9 @@ export async function generateScript(
 
   const duration: DurationOption = opts?.duration ?? 30;
   const review = opts?.review ?? process.argv.includes('--review');
+  const log = opts?.onProgress ?? (() => {});
+  log(`Model: ${config.model} | Base URL: ${config.baseUrl}`);
+
   const cacheDir = opts?.cacheDir ?? path.join(process.cwd(), '.cache', 'llm');
   const cacheKey = crypto
     .createHash('sha256')
@@ -137,8 +141,15 @@ export async function generateScript(
   if (!opts?.noCache && fs.existsSync(cachePath)) {
     const cachedJson = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
     const checked = validateScript(cachedJson);
-    if (checked.ok) return { script: checked.data, cached: true, review };
+    if (checked.ok) {
+      const words = checked.data.beats.reduce((s, b) => s + countWords(b.narration), 0);
+      const b = wordBudget(checked.data.duration, checked.data.lang ?? 'tl');
+      log(`Cache: hit | Words: ${words} (budget ${b.min}–${b.max}, target ${Math.round(b.target)})`);
+      return { script: checked.data, cached: true, review };
+    }
   }
+  log('Cache: miss');
+  log('Calling LLM...');
 
   const fetchFn = opts?.fetchImpl ?? fetch;
   const sleepFn = opts?.sleepFn ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
@@ -149,6 +160,7 @@ export async function generateScript(
 
   let lastError = 'Unknown validation error';
   for (let attempt = 0; attempt < 3; attempt++) {
+    log(`Attempt ${attempt + 1}/3...`);
     const res = await fetchWithBackoff(
       fetchFn,
       `${config.baseUrl}/chat/completions`,
@@ -188,6 +200,9 @@ export async function generateScript(
       const checked = validateScript(parsed);
       if (checked.ok) {
         const finalScript = shortenBeatsToBudget(checked.data);
+        const words = finalScript.beats.reduce((s, b) => s + countWords(b.narration), 0);
+        const b = wordBudget(finalScript.duration, finalScript.lang ?? 'tl');
+        log(`Validated | Words: ${words} (budget ${b.min}–${b.max}, target ${Math.round(b.target)})`);
         if (!opts?.noCache) {
           fs.mkdirSync(cacheDir, { recursive: true });
           fs.writeFileSync(cachePath, JSON.stringify(finalScript, null, 2));
@@ -195,6 +210,7 @@ export async function generateScript(
         return { script: finalScript, cached: false, review };
       }
       lastError = checked.errors.join('; ');
+      log(`Attempt ${attempt + 1} validation errors: ${lastError}`);
       messages.push({ role: 'assistant', content });
       messages.push({
         role: 'user',
@@ -202,6 +218,7 @@ export async function generateScript(
       });
     } catch (err) {
       lastError = redactSecret(err instanceof Error ? err.message : String(err), config.apiKey);
+      log(`Attempt ${attempt + 1} JSON error: ${lastError}`);
       messages.push({ role: 'assistant', content });
       messages.push({
         role: 'user',

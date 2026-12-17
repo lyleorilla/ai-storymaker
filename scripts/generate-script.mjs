@@ -13,15 +13,22 @@ if (!inputArg) {
   process.exit(1);
 }
 
-const story = fs.existsSync(inputArg) ? fs.readFileSync(inputArg, 'utf8') : inputArg;
+const isFile = fs.existsSync(inputArg);
+console.log(isFile ? `Story file: ${path.resolve(inputArg)}` : 'Story input: inline premise');
+const story = isFile ? fs.readFileSync(inputArg, 'utf8') : inputArg;
 
-const res = await generateScript(story, {
-  duration: duration === 45 || duration === 60 ? duration : 30,
-  review,
-});
+try {
+  const res = await generateScript(story, {
+    duration: duration === 45 || duration === 60 ? duration : 30,
+    review,
+    onProgress: (msg) => console.log(msg),
+  });
 
-const outPath = path.join(process.cwd(), 'out', 'script.json');
-fs.mkdirSync(path.dirname(outPath), { recursive: true });
-fs.writeFileSync(outPath, JSON.stringify(res.script, null, 2));
-console.log(`Wrote ${outPath} (cached=${res.cached}, review=${res.review})`);
-
+  const outPath = path.join(process.cwd(), 'out', 'script.json');
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, JSON.stringify(res.script, null, 2));
+  console.log(`Success: wrote ${outPath} (cached=${res.cached}, review=${res.review})`);
+} catch (err) {
+  console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
+  process.exit(1);
+}
