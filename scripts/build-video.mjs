@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { generateSceneBackgrounds } from '../src/pipeline/images.ts';
 import { generateScript } from '../src/pipeline/llm.ts';
 import { validateScript } from '../src/pipeline/schema.ts';
 import { buildBeatTimeline } from '../src/pipeline/timeline.ts';
@@ -20,6 +21,7 @@ const frames = flagVal('--frames', '');
 const scriptPath = flagVal('--script', 'out/script.json');
 const skipLlm = args.includes('--skip-llm');
 const skipTts = args.includes('--skip-tts');
+const skipImages = args.includes('--skip-images');
 
 let script;
 if (skipLlm && fs.existsSync(scriptPath)) {
@@ -49,7 +51,13 @@ if (!skipTts) {
   beatAudio = tts.beats.map((b) => ({ file: b.file, durationSec: b.durationSec }));
 }
 
-const timeline = buildBeatTimeline(script, { beatAudio });
+let beatBackgrounds;
+if (!skipImages) {
+  beatBackgrounds = await generateSceneBackgrounds(script);
+  console.log(`Backgrounds: ${new Set(Object.values(beatBackgrounds)).size} unique scenes`);
+}
+
+const timeline = buildBeatTimeline(script, { beatAudio, beatBackgrounds });
 const timelinePath = path.join(path.dirname(outPath), 'timeline.json');
 fs.mkdirSync(path.dirname(timelinePath), { recursive: true });
 fs.writeFileSync(timelinePath, JSON.stringify(timeline, null, 2));
