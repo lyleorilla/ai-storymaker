@@ -1,34 +1,38 @@
+import { wordBudget, type DurationOption } from './schema.ts';
+
 export const SYSTEM_PROMPT = `You are a storyboard and scriptwriter for a 3D animated short film.
-Output ONLY a valid JSON object matching this exact schema:
+Output ONLY a valid JSON object matching this exact beat-model schema:
 {
   "title": "string",
+  "duration": 30 | 45 | 60,
   "mood": "warm" | "tense" | "melancholy" | "hopeful" | "dramatic",
-  "characters": [
-    { "id": "string", "name": "string", "role": "string" }
-  ],
-  "shots": [
+  "beats": [
     {
       "id": "string",
-      "durationSec": number (0 < durationSec <= 60),
+      "narration": "string",
       "set": "string",
-      "camera": "wide" | "medium" | "close" | "establishing" | "tracking",
-      "action": "string",
-      "characters": ["character_id"],
-      "dialogue": [{ "speaker": "character_id", "line": "string" }]
+      "light": "string",
+      "cast": ["string"],
+      "crowd": number (integer >= 0),
+      "shot": "wide" | "medium" | "close" | "establishing" | "tracking",
+      "badge": "string (optional)",
+      "flash": boolean (optional),
+      "kick": boolean (optional),
+      "mood": "warm" | "tense" | "melancholy" | "hopeful" | "dramatic" (optional)
     }
   ]
 }
 Rules:
-- Use hard cuts between shots (no crossfades or transitions).
-- Keep a single consistent mood across the entire script.
-- Every character id in shots[].characters and shots[].dialogue[].speaker must exist in characters[].id.
+- Use hard cuts between beats (no crossfades or transitions).
+- Keep total narration words within the duration word budget (~2.5 words/sec).
 - Return raw JSON only, with no markdown fences or commentary.`;
 
 export function buildUserPrompt(
   premise: string,
-  opts?: { maxShots?: number; targetDurationSec?: number },
+  opts?: { duration?: DurationOption; maxBeats?: number },
 ): string {
-  const maxShots = opts?.maxShots ?? 6;
-  const targetDurationSec = opts?.targetDurationSec ?? 30;
-  return `Write a ${maxShots}-shot (approx ${targetDurationSec}s total) 3D animated short script for this premise:\n\n${premise.trim()}`;
+  const duration: DurationOption = opts?.duration ?? 30;
+  const maxBeats = opts?.maxBeats ?? 6;
+  const budget = wordBudget(duration);
+  return `Write a ${duration}s (${maxBeats}-beat, ${budget.min}–${budget.max} narration words) 3D animated short script for this premise:\n\n${premise.trim()}`;
 }

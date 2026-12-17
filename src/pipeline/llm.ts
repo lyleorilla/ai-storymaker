@@ -1,7 +1,8 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildUserPrompt, SYSTEM_PROMPT } from './prompts.ts';
-import { validateScript, type StoryScript } from './schema.ts';
+import { countWords, validateScript, wordBudget, type DurationOption, type StoryScript } from './schema.ts';
 
 export interface LlmConfig {
   baseUrl: string;
@@ -46,21 +47,75 @@ export function loadLlmConfig(cwd = process.cwd()): { config?: LlmConfig; missin
   };
 }
 
-function extractJson(text: string): unknown {
+function redactSecret(text: string, apiKey: string): string {
+  return apiKey ? text.split(apiKey).join('[REDACTED]') : text;
+}
+
+export function extractJson(text: string): unknown {
   const trimmed = text.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return JSON.parse(fenced ? fenced[1] : trimmed);
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const start = candidate.indexOf('{');
+    const end = candidate.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(candidate.slice(start, end + 1));
+    }
+    throw new Error('Could not extract valid JSON object from LLM response');
+  }
+}
+
+export function shortenBeatsToBudget(script: StoryScript): StoryScript {
+  const budget = wordBudget(script.duration);
+  const total = script.beats.reduce((sum, b) => sum + countWords(b.narration), 0);
+  if (total <= budget.max) return script;
+
+  const ratio = budget.max / total;
+  return {
+    ...script,
+    beats: script.beats.map((b) => {
+      const words = b.narration.trim().split(/\s+/);
+      const keep = Math.max(1, Math.floor(words.length * ratio));
+      return { ...b, narration: words.slice(0, keep).join(' ') };
+    }),
+  };
+}
+
+async function fetchWithBackoff(
+  fetchFn: typeof fetch,
+  url: string,
+  init: RequestInit,
+  apiKey: string,
+  sleepFn: (ms: number) => Promise<void>,
+): Promise<Response> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await fetchFn(url, init);
+    if (res.status !== 429 && res.status < 500) return res;
+    if (attempt < 2) {
+      await sleepFn(200 * 2 ** attempt);
+      continue;
+    }
+    const body = redactSecret(await res.text().catch(() => ''), apiKey);
+    throw new Error(`LLM request failed (${res.status}): ${body.slice(0, 200)}`);
+  }
+  throw new Error('LLM request failed after retries');
 }
 
 export async function generateScript(
   premise: string,
   opts?: {
-    maxShots?: number;
-    targetDurationSec?: number;
+    duration?: DurationOption;
+    maxBeats?: number;
     config?: LlmConfig;
     fetchImpl?: typeof fetch;
+    cacheDir?: string;
+    noCache?: boolean;
+    review?: boolean;
+    sleepFn?: (ms: number) => Promise<void>;
   },
-): Promise<StoryScript> {
+): Promise<{ script: StoryScript; cached: boolean; review: boolean }> {
   let config = opts?.config;
   if (!config) {
     const loaded = loadLlmConfig();
@@ -70,41 +125,90 @@ export async function generateScript(
     config = loaded.config;
   }
 
+  const duration: DurationOption = opts?.duration ?? 30;
+  const review = opts?.review ?? process.argv.includes('--review');
+  const cacheDir = opts?.cacheDir ?? path.join(process.cwd(), '.cache', 'llm');
+  const cacheKey = crypto
+    .createHash('sha256')
+    .update(JSON.stringify({ model: config.model, duration, premise: premise.trim() }))
+    .digest('hex');
+  const cachePath = path.join(cacheDir, `${cacheKey}.json`);
+
+  if (!opts?.noCache && fs.existsSync(cachePath)) {
+    const cachedJson = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+    const checked = validateScript(cachedJson);
+    if (checked.ok) return { script: checked.data, cached: true, review };
+  }
+
   const fetchFn = opts?.fetchImpl ?? fetch;
-  const res = await fetchFn(`${config.baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${config.apiKey}`,
-    },
-    body: JSON.stringify({
-      model: config.model,
-      temperature: 0.4,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: buildUserPrompt(premise, opts) },
-      ],
-    }),
-  });
+  const sleepFn = opts?.sleepFn ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
+    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'user', content: buildUserPrompt(premise, { duration, maxBeats: opts?.maxBeats }) },
+  ];
 
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`LLM request failed (${res.status}): ${body.slice(0, 200)}`);
+  let lastError = 'Unknown validation error';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await fetchWithBackoff(
+      fetchFn,
+      `${config.baseUrl}/chat/completions`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${config.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: config.model,
+          temperature: 0.4,
+          response_format: { type: 'json_object' },
+          messages,
+        }),
+      },
+      config.apiKey,
+      sleepFn,
+    );
+
+    if (!res.ok) {
+      const body = redactSecret(await res.text().catch(() => ''), config.apiKey);
+      throw new Error(`LLM request failed (${res.status}): ${body.slice(0, 200)}`);
+    }
+
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const content = data.choices?.[0]?.message?.content;
+    if (!content) {
+      lastError = 'LLM response missing choices[0].message.content';
+      continue;
+    }
+
+    try {
+      const parsed = extractJson(content);
+      const checked = validateScript(parsed);
+      if (checked.ok) {
+        const finalScript = shortenBeatsToBudget(checked.data);
+        if (!opts?.noCache) {
+          fs.mkdirSync(cacheDir, { recursive: true });
+          fs.writeFileSync(cachePath, JSON.stringify(finalScript, null, 2));
+        }
+        return { script: finalScript, cached: false, review };
+      }
+      lastError = checked.errors.join('; ');
+      messages.push({ role: 'assistant', content });
+      messages.push({
+        role: 'user',
+        content: `Fix these schema errors and return ONLY valid JSON:\n- ${checked.errors.join('\n- ')}`,
+      });
+    } catch (err) {
+      lastError = redactSecret(err instanceof Error ? err.message : String(err), config.apiKey);
+      messages.push({ role: 'assistant', content });
+      messages.push({
+        role: 'user',
+        content: `Your response was not valid JSON (${lastError}). Return ONLY valid JSON.`,
+      });
+    }
   }
 
-  const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) {
-    throw new Error('LLM response missing choices[0].message.content');
-  }
-
-  const parsed = extractJson(content);
-  const checked = validateScript(parsed);
-  if (!checked.ok) {
-    throw new Error(`Invalid script from LLM: ${checked.errors.join('; ')}`);
-  }
-  return checked.data;
+  throw new Error(`Invalid script from LLM after 3 attempts: ${lastError}`);
 }

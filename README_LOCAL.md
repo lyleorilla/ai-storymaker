@@ -1,6 +1,6 @@
 # Local notes (not for publication)
 
-**Current status:** Done: Phase 0, 0.5, 1, 2, 3, 4, 4b. Done with changes: Phase 3.5 (accepted `block`/`draft`/`final` presets; deferred capture-sink & GPU/draw-call rules to Phase 5). Next: Phase 5 (library + draw-call budget).
+**Current status:** Done: Phase 0, 0.5, 1, 2, 3. Done with changes: Phase 3.5 (accepted `block`/`draft`/`final` presets; deferred capture-sink & GPU/draw-call rules to Phase 5). Phase 4/4b: done with deviations, fix-up pending (Phase 4.5). Next: Phase 4.5, then Phase 5.
 
 Machine-specific findings for the story → animated-short pipeline. Everything here was measured on
 this machine; numbers are for `StoryShort` at 1080×1920, draft preset unless stated.

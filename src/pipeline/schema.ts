@@ -1,40 +1,48 @@
-export type CameraFraming = 'wide' | 'medium' | 'close' | 'establishing' | 'tracking';
-
+export type DurationOption = 30 | 45 | 60;
+export type ShotHint = 'wide' | 'medium' | 'close' | 'establishing' | 'tracking';
 export type StoryMood = 'warm' | 'tense' | 'melancholy' | 'hopeful' | 'dramatic';
 
-export interface CharacterSpec {
+export interface BeatSpec {
   id: string;
-  name: string;
-  role: string;
-}
-
-export interface DialogueLine {
-  speaker: string;
-  line: string;
-}
-
-export interface ShotSpec {
-  id: string;
-  durationSec: number;
+  narration: string;
   set: string;
-  camera: CameraFraming;
-  action: string;
-  characters?: string[];
-  dialogue?: DialogueLine[];
+  light: string;
+  cast: string[];
+  crowd: number;
+  shot: ShotHint;
+  badge?: string;
+  flash?: boolean;
+  kick?: boolean;
+  mood?: StoryMood;
 }
 
 export interface StoryScript {
   title: string;
-  mood: StoryMood;
-  characters: CharacterSpec[];
-  shots: ShotSpec[];
+  duration: DurationOption;
+  mood?: StoryMood;
+  beats: BeatSpec[];
 }
 
-const VALID_CAMERAS = new Set<string>(['wide', 'medium', 'close', 'establishing', 'tracking']);
+const VALID_DURATIONS = new Set<number>([30, 45, 60]);
+const VALID_SHOTS = new Set<string>(['wide', 'medium', 'close', 'establishing', 'tracking']);
 const VALID_MOODS = new Set<string>(['warm', 'tense', 'melancholy', 'hopeful', 'dramatic']);
 
 function isNonEmptyString(v: unknown): v is string {
   return typeof v === 'string' && v.trim().length > 0;
+}
+
+export function countWords(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+export function wordBudget(duration: DurationOption): { min: number; max: number; wps: number } {
+  const wps = 2.5;
+  return {
+    wps,
+    min: Math.floor(duration * 1.5),
+    max: Math.ceil(duration * 3.0),
+  };
 }
 
 export function validateScript(
@@ -47,90 +55,76 @@ export function validateScript(
 
   const obj = input as Record<string, unknown>;
   if (!isNonEmptyString(obj.title)) errors.push('title must be a non-empty string');
-  if (!isNonEmptyString(obj.mood) || !VALID_MOODS.has(obj.mood)) {
+
+  if (typeof obj.duration !== 'number' || !VALID_DURATIONS.has(obj.duration)) {
+    errors.push('duration must be 30, 45, or 60');
+  }
+
+  if (obj.mood !== undefined && (!isNonEmptyString(obj.mood) || !VALID_MOODS.has(obj.mood))) {
     errors.push(`mood must be one of: ${[...VALID_MOODS].join(', ')}`);
   }
 
-  const characterIds = new Set<string>();
-  if (!Array.isArray(obj.characters) || obj.characters.length === 0) {
-    errors.push('characters must be a non-empty array');
+  const beatIds = new Set<string>();
+  let totalWords = 0;
+
+  if (!Array.isArray(obj.beats) || obj.beats.length === 0) {
+    errors.push('beats must be a non-empty array');
   } else {
-    obj.characters.forEach((c, i) => {
-      if (!c || typeof c !== 'object' || Array.isArray(c)) {
-        errors.push(`characters[${i}] must be an object`);
+    obj.beats.forEach((b, i) => {
+      if (!b || typeof b !== 'object' || Array.isArray(b)) {
+        errors.push(`beats[${i}] must be an object`);
         return;
       }
-      const ch = c as Record<string, unknown>;
-      if (!isNonEmptyString(ch.id)) errors.push(`characters[${i}].id must be a non-empty string`);
-      else characterIds.add(ch.id);
-      if (!isNonEmptyString(ch.name)) errors.push(`characters[${i}].name must be a non-empty string`);
-      if (!isNonEmptyString(ch.role)) errors.push(`characters[${i}].role must be a non-empty string`);
+      const bt = b as Record<string, unknown>;
+      if (!isNonEmptyString(bt.id)) {
+        errors.push(`beats[${i}].id must be a non-empty string`);
+      } else if (beatIds.has(bt.id)) {
+        errors.push(`beats[${i}].id "${bt.id}" is duplicated`);
+      } else {
+        beatIds.add(bt.id);
+      }
+
+      if (!isNonEmptyString(bt.narration)) {
+        errors.push(`beats[${i}].narration must be a non-empty string`);
+      } else {
+        totalWords += countWords(bt.narration);
+      }
+
+      if (!isNonEmptyString(bt.set)) errors.push(`beats[${i}].set must be a non-empty string`);
+      if (!isNonEmptyString(bt.light)) errors.push(`beats[${i}].light must be a non-empty string`);
+
+      if (!Array.isArray(bt.cast) || bt.cast.some((c) => !isNonEmptyString(c))) {
+        errors.push(`beats[${i}].cast must be an array of non-empty strings`);
+      }
+
+      if (typeof bt.crowd !== 'number' || !Number.isInteger(bt.crowd) || bt.crowd < 0) {
+        errors.push(`beats[${i}].crowd must be a non-negative integer`);
+      }
+
+      if (!isNonEmptyString(bt.shot) || !VALID_SHOTS.has(bt.shot)) {
+        errors.push(`beats[${i}].shot must be one of: ${[...VALID_SHOTS].join(', ')}`);
+      }
+
+      if (bt.badge !== undefined && !isNonEmptyString(bt.badge)) {
+        errors.push(`beats[${i}].badge must be a non-empty string if provided`);
+      }
+      if (bt.flash !== undefined && typeof bt.flash !== 'boolean') {
+        errors.push(`beats[${i}].flash must be a boolean if provided`);
+      }
+      if (bt.kick !== undefined && typeof bt.kick !== 'boolean') {
+        errors.push(`beats[${i}].kick must be a boolean if provided`);
+      }
+      if (bt.mood !== undefined && (!isNonEmptyString(bt.mood) || !VALID_MOODS.has(bt.mood))) {
+        errors.push(`beats[${i}].mood must be one of: ${[...VALID_MOODS].join(', ')}`);
+      }
     });
   }
 
-  const shotIds = new Set<string>();
-  if (!Array.isArray(obj.shots) || obj.shots.length === 0) {
-    errors.push('shots must be a non-empty array');
-  } else {
-    obj.shots.forEach((s, i) => {
-      if (!s || typeof s !== 'object' || Array.isArray(s)) {
-        errors.push(`shots[${i}] must be an object`);
-        return;
-      }
-      const sh = s as Record<string, unknown>;
-      if (!isNonEmptyString(sh.id)) {
-        errors.push(`shots[${i}].id must be a non-empty string`);
-      } else if (shotIds.has(sh.id)) {
-        errors.push(`shots[${i}].id "${sh.id}" is duplicated`);
-      } else {
-        shotIds.add(sh.id);
-      }
-
-      if (typeof sh.durationSec !== 'number' || !Number.isFinite(sh.durationSec) || sh.durationSec <= 0 || sh.durationSec > 60) {
-        errors.push(`shots[${i}].durationSec must be a number in (0, 60]`);
-      }
-      if (!isNonEmptyString(sh.set)) errors.push(`shots[${i}].set must be a non-empty string`);
-      if (!isNonEmptyString(sh.camera) || !VALID_CAMERAS.has(sh.camera)) {
-        errors.push(`shots[${i}].camera must be one of: ${[...VALID_CAMERAS].join(', ')}`);
-      }
-      if (!isNonEmptyString(sh.action)) errors.push(`shots[${i}].action must be a non-empty string`);
-
-      if (sh.characters !== undefined) {
-        if (!Array.isArray(sh.characters)) {
-          errors.push(`shots[${i}].characters must be an array`);
-        } else {
-          sh.characters.forEach((cid, j) => {
-            if (!isNonEmptyString(cid)) {
-              errors.push(`shots[${i}].characters[${j}] must be a non-empty string`);
-            } else if (characterIds.size > 0 && !characterIds.has(cid)) {
-              errors.push(`shots[${i}].characters[${j}] "${cid}" is not in characters`);
-            }
-          });
-        }
-      }
-
-      if (sh.dialogue !== undefined) {
-        if (!Array.isArray(sh.dialogue)) {
-          errors.push(`shots[${i}].dialogue must be an array`);
-        } else {
-          sh.dialogue.forEach((d, j) => {
-            if (!d || typeof d !== 'object' || Array.isArray(d)) {
-              errors.push(`shots[${i}].dialogue[${j}] must be an object`);
-              return;
-            }
-            const dl = d as Record<string, unknown>;
-            if (!isNonEmptyString(dl.speaker)) {
-              errors.push(`shots[${i}].dialogue[${j}].speaker must be a non-empty string`);
-            } else if (characterIds.size > 0 && !characterIds.has(dl.speaker)) {
-              errors.push(`shots[${i}].dialogue[${j}].speaker "${dl.speaker}" is not in characters`);
-            }
-            if (!isNonEmptyString(dl.line)) {
-              errors.push(`shots[${i}].dialogue[${j}].line must be a non-empty string`);
-            }
-          });
-        }
-      }
-    });
+  if (typeof obj.duration === 'number' && VALID_DURATIONS.has(obj.duration) && Array.isArray(obj.beats) && obj.beats.length > 0) {
+    const budget = wordBudget(obj.duration as DurationOption);
+    if (totalWords < budget.min || totalWords > budget.max) {
+      errors.push(`total narration words (${totalWords}) outside budget [${budget.min}, ${budget.max}] for ${obj.duration}s`);
+    }
   }
 
   if (errors.length > 0) return { ok: false, errors };
