@@ -9,10 +9,16 @@
   },
   "private": true,
   "dependencies": {
+    "@react-three/fiber": "9.8.2",
+    "@react-three/postprocessing": "3.2.2",
     "@remotion/cli": "4.0.550",
+    "@remotion/three": "4.0.550",
+    "@types/three": "0.187.0",
+    "postprocessing": "6.39.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "remotion": "4.0.550"
+    "remotion": "4.0.550",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@remotion/eslint-config-flat": "4.0.550",
@@ -26,7 +32,9 @@
     "dev": "remotion studio",
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
-    "lint": "eslint src && tsc"
+    "lint": "eslint src && tsc",
+    "postinstall": "sh scripts/patch-ffmpeg.sh node_modules/@remotion/compositor-darwin-x64",
+    "patch:ffmpeg": "sh scripts/patch-ffmpeg.sh node_modules/@remotion/compositor-darwin-x64"
   },
   "allowScripts": {
     "esbuild": false
