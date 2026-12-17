@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SetId } from '../pipeline/schema.ts';
+import { buildStickmanCharacter } from './character.ts';
 import { buildInstancedCrowd } from './crowd.ts';
 import { getSharedMaterials } from './materials.ts';
 
@@ -165,11 +166,11 @@ export function buildSet(setId: SetId, opts?: { crowd?: number }): THREE.Group {
     addMerged(group, [placeBox(8.4, 0.2, 0.2, 0, 4.8, -1.5)], mats.stone, 'stage-rig');
   }
 
-  // Hero character placeholder (always on ground y=0, clear of props)
-  const hero = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.1, 4, 8), mats.accent);
-  hero.position.set(0, 0.85, 0.6);
-  hero.name = 'hero';
-  group.add(hero);
+  // Clothed stickman hero character (grounded at y=0, clear of props)
+  const heroRig = buildStickmanCharacter();
+  heroRig.root.position.set(0, 0, 0.6);
+  group.userData.heroRig = heroRig;
+  group.add(heroRig.root);
 
   if (opts?.crowd && opts.crowd > 0) {
     group.add(buildInstancedCrowd(opts.crowd));

@@ -106,7 +106,12 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   if (PHASE7_TIMELINE && timelineGroups) {
     const b = beatAtFrame(PHASE7_TIMELINE, f);
     const activeKey = `${b.set}:${b.crowd}`;
-    for (const [k, g] of timelineGroups.map) g.visible = k === activeKey;
+    for (const [k, g] of timelineGroups.map) {
+      g.visible = k === activeKey;
+      if (g.visible && g.userData.heroRig) {
+        g.userData.heroRig.pose({ action: b.shot === "tracking" ? "walk" : "talk", mood: b.mood, time: f / 30 });
+      }
+    }
     const t = (f - b.startFrame) / Math.max(1, b.durationFrames);
     if (b.shot === "close") cam.position.set(0, 1.4, 3.2);
     else if (b.shot === "medium") cam.position.set(0.6, 1.6, 5.2);
@@ -114,6 +119,12 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
     else if (b.shot === "tracking") cam.position.set(-2 + t * 4, 2.0, 6.5);
     else cam.position.set(0, 2.4, 8.5);
     cam.lookAt(0, 1.0, 0);
+  } else if (PHASE5_SET && phase5Group) {
+    if (phase5Group.userData.heroRig) {
+      phase5Group.userData.heroRig.pose({ action: "talk", mood: "warm", time: f / 30 });
+    }
+    cam.position.set(0, 3.2, 9.5);
+    cam.lookAt(0, 1.4, -2.5);
   }
   noInkFallback(world.root);
   // thin-lens focus: distance along the view axis to the shot's focus point (default: the camera's look target)
@@ -128,6 +139,12 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   useFrame(() => { if (PROF) endFrame(gl); }, 2);
   return (
     <>
+      {(PHASE7_TIMELINE || PHASE5_SET) && (
+        <>
+          <hemisphereLight args={[0xfffbeb, 0x9ca3af, 1.1]} />
+          <directionalLight position={[8, 14, 10]} intensity={1.8} />
+        </>
+      )}
       <primitive object={timelineGroups?.root ?? phase5Group ?? world.root} dispose={null} />
       {post}
     </>
