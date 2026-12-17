@@ -2,7 +2,7 @@ import { Composition } from "remotion";
 import { MyComposition } from "./Composition";
 import { ThreeTest } from "./ThreeTest";
 import { BridgeShort, BRIDGE_FRAMES } from "./videos/bridge/Bridge";
-import { StoryShort } from "./videos/story/Bridge";
+import { StoryShort, storyCompMetadata } from "./videos/story/Bridge";
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -31,6 +31,7 @@ export const RemotionRoot: React.FC = () => {
         fps={30}
         width={1080}
         height={1920}
+        calculateMetadata={storyCompMetadata}
       />
     </>
   );

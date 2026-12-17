@@ -30,12 +30,17 @@
     "typescript": "5.9.3"
   },
   "scripts": {
-    "dev": "TEMP=$HOME/remotion-tmp TMP=$HOME/remotion-tmp remotion studio",
+    "dev": "TEMP=$HOME/remotion-tmp TMP=$HOME/remotion-tmp TMPDIR=$HOME/remotion-tmp remotion studio",
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
     "lint": "eslint src && tsc",
     "postinstall": "sh scripts/patch-ffmpeg.sh node_modules/@remotion/compositor-darwin-x64",
-    "patch:ffmpeg": "sh scripts/patch-ffmpeg.sh node_modules/@remotion/compositor-darwin-x64"
+    "patch:ffmpeg": "sh scripts/patch-ffmpeg.sh node_modules/@remotion/compositor-darwin-x64",
+    "bench": "TEMP=$HOME/remotion-tmp TMP=$HOME/remotion-tmp TMPDIR=$HOME/remotion-tmp node scripts/bench.mjs",
+    "render:shot": "TEMP=$HOME/remotion-tmp TMP=$HOME/remotion-tmp TMPDIR=$HOME/remotion-tmp node scripts/render-shots.mjs",
+    "render:all": "TEMP=$HOME/remotion-tmp TMP=$HOME/remotion-tmp TMPDIR=$HOME/remotion-tmp node scripts/render-shots.mjs --shots=all",
+    "final": "TEMP=$HOME/remotion-tmp TMP=$HOME/remotion-tmp TMPDIR=$HOME/remotion-tmp node scripts/render-shots.mjs --shots=all --preset=final",
+    "clean": "node scripts/clean.mjs"
   },
   "allowScripts": {
     "esbuild": false

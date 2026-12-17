@@ -8,7 +8,7 @@
 // Place changes crossfade by stacking a second canvas for the fade frames; the hook ends on a 4-frame white flash.
 import React, { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
-import { AbsoluteFill, continueRender, delayRender, getInputProps, useCurrentFrame } from "remotion";
+import { AbsoluteFill, CalculateMetadataFunction, continueRender, delayRender, getInputProps, useCurrentFrame, useVideoConfig } from "remotion";
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
 import { EffectComposer } from "@react-three/postprocessing";
@@ -18,8 +18,8 @@ import { InkPass, noInkFallback } from "./ink";
 import { LensBlur, GrainEffect } from "./lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH, gradeFor } from "./grade";
 import { Kit } from "./build";
-import { TOTAL, FLASH_AT, SHOTS, layersAt, dofAt } from "./story";
-import { PERF } from "./perf";
+import { TOTAL, FLASH_AT, SHOTS, XFADE, layersAt, dofAt } from "./story";
+import { PERF, PERF_PRESETS } from "./perf";
 
 export const BRIDGE_FRAMES = TOTAL;
 
@@ -98,17 +98,39 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
 
 /** test stills only: inputProps `{ post: { dpr: 0.5 } }` forces the WebGL buffer size (R3F clamps dpr to >= 1 by default) */
 const dprOverride = () => (getInputProps() as { post?: { dpr?: number } }).post?.dpr;
-const ShotView: React.FC<{ id: number; kit: Kit; alpha: number }> = ({ id, kit, alpha }) => (
-  <AbsoluteFill style={{ opacity: alpha }}>
-    <ThreeCanvas width={1080} height={1920} {...(dprOverride() ? { dpr: dprOverride() } : {})} shadows gl={{ antialias: false, stencil: false, powerPreference: "high-performance", toneMappingExposure: 1.0 }}
-      camera={{ fov: 40, near: 0.2, far: 1500 }}>
-      <Inner id={id} kit={kit} />
-    </ThreeCanvas>
-  </AbsoluteFill>
-);
+const ShotView: React.FC<{ id: number; kit: Kit; alpha: number }> = ({ id, kit, alpha }) => {
+  const { width, height } = useVideoConfig();
+  return (
+    <AbsoluteFill style={{ opacity: alpha }}>
+      <ThreeCanvas width={width} height={height} {...(dprOverride() ? { dpr: dprOverride() } : {})} shadows gl={{ antialias: false, stencil: false, powerPreference: "high-performance", toneMappingExposure: 1.0 }}
+        camera={{ fov: 40, near: 0.2, far: 1500 }}>
+        <Inner id={id} kit={kit} />
+      </ThreeCanvas>
+    </AbsoluteFill>
+  );
+};
+
+// ---- per-shot rendering (plan design decision 2): inputProps `{ shotId }` renders exactly this
+// shot's frame range; local frame -> absolute frame (shotStart + f) so all story functions stay
+// absolute-frame based. The fade h_i = floor(XFADE[i]/2) makes neighbours overlap the crossfade.
+export const shotStart = (shotId: number): number =>
+  SHOTS[shotId - 1].a - Math.floor((XFADE[shotId] ?? 0) / 2);
+export const shotEnd = (shotId: number): number =>
+  shotId < SHOTS.length ? shotStart(shotId + 1) : TOTAL;
+export const shotFrames = (shotId: number): number => shotEnd(shotId) - shotStart(shotId);
+
+/** calculateMetadata for the StoryShort composition: per-shot duration + 540x960 for PERF=preview */
+export const storyCompMetadata: CalculateMetadataFunction<{ shotId?: number; perf?: string }> = ({ props }) => {
+  const meta: { durationInFrames?: number; width?: number; height?: number } = {};
+  if (props?.shotId) meta.durationInFrames = shotFrames(props.shotId);
+  if (PERF_PRESETS[props?.perf ?? ""]?.halfRes) { meta.width = 540; meta.height = 960; }
+  return meta;
+};
 
 export const StoryShort: React.FC = () => {
-  const f = useCurrentFrame();
+  const base = useCurrentFrame();
+  const { shotId } = getInputProps() as { shotId?: number };
+  const f = shotId ? shotStart(shotId) + base : base;
   const kit = useKit();
   if (!kit) return null;
   const flash = f >= FLASH_AT && f < FLASH_AT + 4 ? [1, 0.75, 0.45, 0.2][f - FLASH_AT] : 0;

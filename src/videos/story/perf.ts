@@ -11,12 +11,15 @@ export type Perf = {
   paintScale: number; // multiplier for painted-texture canvas sizes (paint.ts)
   crowdScale: number; // multiplier for crowd counts (cast.ts)
   shadowScale: number; // multiplier for the sun shadow map size (world.ts, 4096 base)
+  halfRes?: boolean; // render at 540x960 (composition dims, not --scale) for fast checks
 };
 
 export const PERF_PRESETS: Record<string, Perf> = {
   final: { name: "final", msaa: 4, bloomLevels: 6, lensPasses: true, paintScale: 1, crowdScale: 1, shadowScale: 1 },
   draft: { name: "draft", msaa: 2, bloomLevels: 3, lensPasses: false, paintScale: 0.75, crowdScale: 0.7, shadowScale: 0.5 },
   lite: { name: "lite", msaa: 0, bloomLevels: 0, lensPasses: false, paintScale: 0.5, crowdScale: 0.5, shadowScale: 0.25 },
+  // fast checks: same knobs as draft at 540x960 (fill-rate-bound renderer -> ~3-4x faster)
+  preview: { name: "preview", msaa: 2, bloomLevels: 3, lensPasses: false, paintScale: 0.75, crowdScale: 0.7, shadowScale: 0.5, halfRes: true },
 };
 
 export const PERF_NAME: string =
