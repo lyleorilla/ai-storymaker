@@ -1,5 +1,7 @@
 # Local notes (not for publication)
 
+**Current status:** Done: Phase 0, 0.5, 1, 2, 3, 4, 4b. Done with changes: Phase 3.5 (accepted `block`/`draft`/`final` presets; deferred capture-sink & GPU/draw-call rules to Phase 5). Next: Phase 5 (library + draw-call budget).
+
 Machine-specific findings for the story → animated-short pipeline. Everything here was measured on
 this machine; numbers are for `StoryShort` at 1080×1920, draft preset unless stated.
 
@@ -40,8 +42,7 @@ an early-out inside the shaders. Verified bit-identical against the pre-preset o
 
 ## Phase 3.5 — where the 3 s per frame actually goes
 
-Draft baseline: **3.02 s/frame** (60-frame ablation run; 6-frame bench gives 2.76 s) → 45 s of video
-≈ 114 min.
+Draft baseline: **3.02 s/frame** (60-frame ablation run; 6-frame bench gives 2.76 s) → 1350 frames × 3.02 s ≈ 68 min.
 
 ### 1. The in-page profile is a floor, not the model
 
@@ -128,7 +129,7 @@ real work to wait for (`scripts/shot-cost.mjs`).
 - Regression: `final` re-rendered with all of this (`out/perf/final36` via `scripts/perf6.mjs`) is
   **bit-identical to `out/perf/orig` on all 7 sampled frames (byte diff 0)**.
 
-### 6. Conclusions / what Phase 4 should actually do
+### 6. Conclusions / Design rules for Phase 5 (library)
 
 1. **The lever is GPU work per frame, not the capture API.** A custom in-page capture sink is no
    longer the hoped-for 10–20× win: capture is just waiting for our own frame to finish, and after the
