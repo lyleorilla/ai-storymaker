@@ -12,6 +12,10 @@ export interface SharedMaterials {
   curtain: THREE.MeshToonMaterial;
   trim: THREE.MeshToonMaterial;
   awning: THREE.MeshToonMaterial;
+  road: THREE.MeshToonMaterial;
+  sidewalk: THREE.MeshToonMaterial;
+  glass: THREE.MeshToonMaterial;
+  metal: THREE.MeshToonMaterial;
 }
 
 let cached: SharedMaterials | null = null;
@@ -29,6 +33,10 @@ export function getSharedMaterials(): SharedMaterials {
     stone: new THREE.MeshToonMaterial({ color: 0xd6c7b2 }),
     curtain: new THREE.MeshToonMaterial({ color: 0xdc2626 }),
     trim: new THREE.MeshToonMaterial({ color: 0xfffbeb }),
+    road: new THREE.MeshToonMaterial({ color: 0x66696f, vertexColors: true }),
+    sidewalk: new THREE.MeshToonMaterial({ color: 0xe3d5bc }),
+    glass: new THREE.MeshToonMaterial({ color: 0x46586a }),
+    metal: new THREE.MeshToonMaterial({ color: 0x6f7680 }),
     // White base so InstancedMesh.setColorAt() tints cleanly without multiplying against red
     awning: new THREE.MeshToonMaterial({ color: 0xffffff }),
   };

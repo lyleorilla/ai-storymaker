@@ -8,6 +8,7 @@ export interface TimelineBeat {
   durationFrames: number;
   narration: string;
   set: SetId;
+  cast: string[];
   crowd: number;
   shot: ShotHint;
   light: string;
@@ -60,6 +61,7 @@ export function buildBeatTimeline(
       durationFrames,
       narration: b.narration,
       set,
+      cast: Array.isArray(b.cast) ? b.cast : [],
       crowd: Math.max(0, Math.round(b.crowd)),
       shot: b.shot,
       light: b.light,

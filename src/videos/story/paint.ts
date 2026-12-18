@@ -1,7 +1,7 @@
 // Hand-painted look textures drawn on canvases (cached): grass, cobbles, stone courses, deck planks, water,
 // river bed, roof tiles, bricks, plaster facades with windows/doors/timber frames, iron chain links.
 import * as THREE from "three";
-import { PERF } from "./perf";
+import { PERF } from "./perf.ts";
 
 export const rng = (seed: number) => {
   let s = (seed * 9301 + 49297) % 233280 || 1;

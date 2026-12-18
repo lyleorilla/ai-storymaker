@@ -22,3 +22,4 @@ export function buildInstancedCrowd(count: number, radius = 6): THREE.InstancedM
   mesh.instanceMatrix.needsUpdate = true;
   return mesh;
 }
+

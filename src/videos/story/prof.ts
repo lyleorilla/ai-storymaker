@@ -1,7 +1,7 @@
 // Phase 3.5 profiler (story copy only). Active ONLY with inputProps {profile:true}: it measures per-frame
 // CPU/GPU cost inside the page and emits each record as a __PROF__ console line, which the Node harness
 // collects. Never changes what is rendered. Crossfade frames record each canvas separately.
-import { PROF } from "./perf";
+import { PROF } from "./perf.ts";
 import type * as THREE from "three";
 
 export { PROF };

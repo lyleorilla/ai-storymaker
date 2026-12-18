@@ -6,15 +6,15 @@
 import * as THREE from "three";
 import {
   Pen, bodyFront, bodySide, swingKid, soldier, townsfolk, OFFICER, KID, PARENT, fxNote, fxBurst, fxSplash, fxStars, fxCreak, fxRing, fxShadow, fxContact, fxPlank, fxDrum,
-  Outfit, Expr, FrontOpts, SideOpts,
-} from "./toon";
+  type Outfit, type Expr, type FrontOpts, type SideOpts,
+} from "./toon.ts";
 import {
-  FPS, D0, FILES, ROW_GAP, COUNT, PARK, SHOTS, SNAP, DROP0, DROP1, DROP_H, V3, front, marchPhase, stomp, deckY, dropW, dropU, shapeZ,
-  smooth, clamp01, BridgeState,
-} from "./story";
-import { NOINK } from "./ink";
-import { cardShade, blobMaterial, CARD_K } from "./cardshade";
-import { PROF, notePool } from "./prof";
+  FPS, D0, FILES, ROW_GAP, COUNT, PARK, SHOTS, SNAP, DROP0, DROP1, DROP_H, type V3, front, marchPhase, stomp, deckY, dropW, dropU, shapeZ,
+  smooth, clamp01, type BridgeState,
+} from "./story.ts";
+import { NOINK } from "./ink.ts";
+import { cardShade, blobMaterial, CARD_K } from "./cardshade.ts";
+import { PROF, notePool } from "./prof.ts";
 
 // ---------------- canvas pool ----------------
 type Entry = { cv: HTMLCanvasElement; tex: THREE.CanvasTexture; w: number; h: number };
@@ -58,10 +58,12 @@ export class Pool {
 }
 
 // ---------------- sprite meshes ----------------
-const blank = (() => { const c = document.createElement("canvas"); c.width = c.height = 2; return new THREE.CanvasTexture(c); })();
+// blank 2x2 placeholder map, built lazily: this module also loads in plain Node (draw-call check, tests)
+let BLANK: THREE.CanvasTexture | null = null;
+const blank = () => (BLANK ??= (() => { const c = document.createElement("canvas"); c.width = c.height = 2; return new THREE.CanvasTexture(c); })());
 export const SU = 0.00216; // metres per design unit: 1000 units = 2.16 m
 export const SU_SWING = 2.3 / 1830; // swing canvas: rope of 1830 units = 2.3 m
-const BODY = (() => { const g = new THREE.PlaneGeometry(600 * SU, 1000 * SU); g.translate(0, (975 - 500) * SU, 0); return g; })();
+export const BODY = (() => { const g = new THREE.PlaneGeometry(600 * SU, 1000 * SU); g.translate(0, (975 - 500) * SU, 0); return g; })();
 const CARD = new THREE.PlaneGeometry(1, 1);
 /** world roots that hold actors (to find the scene's sun when world.ts does not pass it) */
 const ROOTS = new Set<THREE.Object3D>();
@@ -71,9 +73,9 @@ const ROOTS = new Set<THREE.Object3D>();
 export class Actor {
   mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; dmat: THREE.MeshDepthMaterial; r: Req | null = null;
   constructor(parent: THREE.Object3D, geo: THREE.BufferGeometry = BODY) {
-    this.mat = cardShade(new THREE.MeshLambertMaterial({ map: blank, alphaTest: 0.5, side: THREE.DoubleSide }));
+    this.mat = cardShade(new THREE.MeshLambertMaterial({ map: blank(), alphaTest: 0.5, side: THREE.DoubleSide }));
     this.mat.alphaToCoverage = false; // A2C + MSAA left 1 px sky-depth seams on blurred far cards (POST)
-    this.dmat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: blank, alphaTest: 0.5, side: THREE.DoubleSide });
+    this.dmat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: blank(), alphaTest: 0.5, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.customDepthMaterial = this.dmat;
     // rim width is in output pixels: tell the card shader the render height (1920 = 1080 x 1920 frame)
@@ -89,10 +91,10 @@ export class Actor {
 export class Fx {
   mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; soft: THREE.MeshBasicMaterial; blob: THREE.MeshBasicMaterial; r: Req | null = null;
   constructor(parent: THREE.Object3D) {
-    this.mat = new THREE.MeshBasicMaterial({ map: blank, alphaTest: 0.5, side: THREE.DoubleSide });
+    this.mat = new THREE.MeshBasicMaterial({ map: blank(), alphaTest: 0.5, side: THREE.DoubleSide });
     this.mat.alphaToCoverage = false; // A2C + MSAA left 1 px sky-depth seams on blurred far cards (POST)
-    this.soft = new THREE.MeshBasicMaterial({ map: blank, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    this.blob = blobMaterial(blank);
+    this.soft = new THREE.MeshBasicMaterial({ map: blank(), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    this.blob = blobMaterial(blank());
     this.mesh = new THREE.Mesh(CARD, this.mat);
     this.mesh.visible = false; this.mesh.layers.set(NOINK);
     parent.add(this.mesh);
@@ -173,7 +175,8 @@ const LEAD = 2 / FPS;
  *  every expression swap (the shut frames hide the swap) */
 const LID = [0.5, 1, 1, 0.5];
 const SWAPS: Record<number, number[]> = { 4: [16.17, 17.3], 5: [19.48, 20.6], 6: [21.9, 23.7], 7: [29.4, 30.6], 8: [SNAP] };
-const lidAt = (t: number, i: number, swaps: number[] = []) => {
+/** eyelid 0 open .. 1 shut at time t for cast member i (deterministic 0.5-2.3 s gaps, 4-frame blink); reused by StoryShort */
+export const lidAt = (t: number, i: number, swaps: number[] = []) => {
   const f = Math.round(t * FPS);
   for (const ts of swaps) { const k = f - Math.round((ts - LEAD) * FPS) + 1; if (k >= 0 && k < 4) return LID[k]; }
   let s = Math.round(-60 * hh(i, 9));
@@ -223,7 +226,7 @@ const blob = (out: Stage, x: number, y: number, z: number, sc = 1, k = 1) => {
 };
 
 // ---------------- crowd by shot ----------------
-import { crowdN, spreadN } from "./perf";
+import { crowdN, spreadN } from "./perf.ts";
 export type Stage = { places: Place[]; fx: FxPlace[] };
 
 const exprMarch = (id: number, t: number, i: number, tau: number): { expr: Expr; look: number } => {

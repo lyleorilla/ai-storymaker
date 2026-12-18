@@ -14,14 +14,15 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer } from "@react-three/postprocessing";
 import { BlendFunction, BloomEffect, ToneMappingEffect, ToneMappingMode } from "postprocessing";
 import { World, loadKit } from "./world";
-import { InkPass, noInkFallback } from "./ink";
+import { InkPass, noInkFallback, NOINK } from "./ink";
 import { LensBlur, GrainEffect } from "./lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH, gradeFor } from "./grade";
 import { Kit } from "./build";
 import { TOTAL, FLASH_AT, SHOTS, XFADE, layersAt, dofAt } from "./story";
-import { PERF, PERF_PRESETS, PHASE5_CROWD, PHASE5_SET, PHASE7_TIMELINE } from "./perf";
+import { PERF, PERF_PRESETS, PHASE5_CROWD, PHASE5_SET, PHASE7_TIMELINE, crowdN } from "./perf";
 import { beatAtFrame } from "../../pipeline/timeline";
 import { buildSet } from "../../lib/sets";
+import { flushToon } from "../../lib/tooncast";
 import { PROF, beginFrame, endFrame, installProfiling, markUpdate } from "./prof";
 
 export const BRIDGE_FRAMES = TOTAL;
@@ -42,6 +43,9 @@ const makeBloom = () => {
 };
 
 const fwd = new THREE.Vector3(), fpt = new THREE.Vector3();
+// stable identity: an inline object here re-applies in a layout effect after Inner's body, which
+// resets the camera to (0,0,5) every frame and silently overrides the per-shot camera poses
+const CAM_CFG = { fov: 40, near: 0.2, far: 1500 };
 
 const useKit = () => {
   const [kit, setKit] = useState<Kit | null>(null);
@@ -54,15 +58,16 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   const f = useCurrentFrame();
   const { camera, scene, gl } = useThree();
   const world = useMemo(() => new World(kit), [kit]);
-  const phase5Group = useMemo(() => (PHASE5_SET ? buildSet(PHASE5_SET, { crowd: PHASE5_CROWD }) : null), []);
+  const phase5Group = useMemo(() => (PHASE5_SET ? buildSet(PHASE5_SET, { crowd: crowdN(PHASE5_CROWD) }) : null), []);
   const timelineGroups = useMemo(() => {
     if (!PHASE7_TIMELINE) return null;
     const map = new Map<string, THREE.Group>();
     const root = new THREE.Group();
     for (const b of PHASE7_TIMELINE.beats) {
-      const key = `${b.set}:${b.crowd}`;
+      const cn = crowdN(b.crowd);
+      const key = `${b.set}:${cn}`;
       if (!map.has(key)) {
-        const g = buildSet(b.set, { crowd: b.crowd });
+        const g = buildSet(b.set, { crowd: cn, cast: b.cast });
         map.set(key, g);
         root.add(g);
       }
@@ -96,22 +101,34 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
     </EffectComposer>
   ), [fx, on]);
   const cam = camera as THREE.PerspectiveCamera;
+  let noDof = false;
   // Phase 3.5 profiling (inputProps {profile:true} only): CPU pose time, all renderer.render calls and GPU
   // fences after the composer (useFrame priority 2 runs after the composer's priority 1; R3F calls
   // subscribers in ascending priority order). gl.finish() alone is NOT a fence on ANGLE/Metal — see prof.ts.
   if (PROF) installProfiling(gl);
   if (PROF) beginFrame(gl, f);
   const t0 = PROF ? performance.now() : 0;
-  target.copy(world.update(id, f, cam, scene));
+  if (PHASE7_TIMELINE || PHASE5_SET) {
+    // these modes render only the built set (world.root is not mounted): skip the Bridge world pose
+    // (camAt + its whole canvas-pool redraw, ~35 ms/frame) but keep its camera side effects: the
+    // no-ink layer must stay visible on the camera (character cards live on it)
+    target.set(0, 1, 0);
+    cam.layers.enable(NOINK);
+    scene.fog = new THREE.Fog(0xcfe3f2, 12, 55); // soft atmospheric depth (world.update's fog is skipped above)
+    noDof = true; // the Bridge DOF table does not apply to the sets
+  } else {
+    noDof = false;
+    target.copy(world.update(id, f, cam, scene));
+  }
   if (PHASE7_TIMELINE && timelineGroups) {
     const b = beatAtFrame(PHASE7_TIMELINE, f);
-    const activeKey = `${b.set}:${b.crowd}`;
+    const cn = crowdN(b.crowd);
+    const activeKey = `${b.set}:${cn}`;
     for (const [k, g] of timelineGroups.map) {
       g.visible = k === activeKey;
-      if (g.visible && g.userData.heroRig) {
-        g.userData.heroRig.pose({ action: b.shot === "tracking" ? "walk" : "talk", mood: b.mood, time: f / 30 });
-      }
+      if (g.visible) g.userData.toon?.pose({ shot: b.shot, mood: b.mood, time: f / 30 });
     }
+    flushToon();
     const t = (f - b.startFrame) / Math.max(1, b.durationFrames);
     if (b.shot === "close") cam.position.set(0, 1.4, 3.2);
     else if (b.shot === "medium") cam.position.set(0.6, 1.6, 5.2);
@@ -120,9 +137,8 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
     else cam.position.set(0, 2.4, 8.5);
     cam.lookAt(0, 1.0, 0);
   } else if (PHASE5_SET && phase5Group) {
-    if (phase5Group.userData.heroRig) {
-      phase5Group.userData.heroRig.pose({ action: "talk", mood: "warm", time: f / 30 });
-    }
+    phase5Group.userData.toon?.pose({ shot: "medium", mood: "warm", time: f / 30 });
+    flushToon();
     cam.position.set(0, 3.2, 9.5);
     cam.lookAt(0, 1.4, -2.5);
   }
@@ -132,7 +148,7 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
   cam.getWorldDirection(fwd);
   if (d.focus) fpt.set(...d.focus(f)); else fpt.copy(target);
   fx.lens.focus = Math.max(0.3, fpt.sub(cam.position).dot(fwd));
-  fx.lens.cInf = d.cInf;
+  fx.lens.cInf = noDof ? 0 : d.cInf; // the lens shader early-outs for cInf < 0.25 (no cost)
   gradeFor(fx.grade, SHOTS[id - 1].light);
   fx.grain.seed = f; // deterministic per frame
   if (PROF) markUpdate(gl, performance.now() - t0);
@@ -158,7 +174,7 @@ const ShotView: React.FC<{ id: number; kit: Kit; alpha: number }> = ({ id, kit, 
   return (
     <AbsoluteFill style={{ opacity: alpha }}>
       <ThreeCanvas width={width} height={height} {...(dprOverride() ? { dpr: dprOverride() } : {})} shadows gl={{ antialias: false, stencil: false, powerPreference: "high-performance", toneMappingExposure: 1.0 }}
-        camera={{ fov: 40, near: 0.2, far: 1500 }}>
+        camera={CAM_CFG}>
         <Inner id={id} kit={kit} />
       </ThreeCanvas>
     </AbsoluteFill>
