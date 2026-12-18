@@ -46,6 +46,8 @@ const fwd = new THREE.Vector3(), fpt = new THREE.Vector3();
 // stable identity: an inline object here re-applies in a layout effect after Inner's body, which
 // resets the camera to (0,0,5) every frame and silently overrides the per-shot camera poses
 const CAM_CFG = { fov: 40, near: 0.2, far: 1500 };
+// one shared fog instance for the set modes: allocating a Fog per frame in useFrame is waste
+const SET_FOG = new THREE.Fog(0xcfe3f2, 12, 55);
 
 const useKit = () => {
   const [kit, setKit] = useState<Kit | null>(null);
@@ -114,7 +116,7 @@ const Inner: React.FC<{ id: number; kit: Kit }> = ({ id, kit }) => {
     // no-ink layer must stay visible on the camera (character cards live on it)
     target.set(0, 1, 0);
     cam.layers.enable(NOINK);
-    scene.fog = new THREE.Fog(0xcfe3f2, 12, 55); // soft atmospheric depth (world.update's fog is skipped above)
+    scene.fog = SET_FOG; // soft atmospheric depth (world.update's fog is skipped above)
     noDof = true; // the Bridge DOF table does not apply to the sets
   } else {
     noDof = false;

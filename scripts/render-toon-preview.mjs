@@ -54,6 +54,78 @@ const stills = [
   ["wide", 220], // everything visible at distance
 ];
 
+// Phase 11A: the same four shots inside the house interior
+const houseBeats = script.beats.map((b, i) => ({ ...b, set: "house-interior", crowd: i === 0 ? 2 : 0 }));
+let hc = 0;
+const houseTimeline = {
+  title: "Phase 11A House Interior Preview",
+  fps: FPS,
+  totalFrames: houseBeats.length * BEAT,
+  beats: houseBeats.map((b, i) => {
+    const beat = {
+      id: b.id, index: i, startFrame: hc, endFrame: hc + BEAT, durationFrames: BEAT,
+      narration: b.narration, set: b.set, cast: b.cast, crowd: b.crowd, shot: b.shot, light: b.light,
+      mood: script.mood, flash: false, kick: false,
+    };
+    hc += BEAT;
+    return beat;
+  }),
+};
+const houseStills = [
+  ["house-medium", 40],
+  ["house-close", 100],
+  ["house-tracking", 160],
+  ["house-wide", 220],
+];
+
+// Phase 11B: the same four shots in the open field
+const fieldBeats = script.beats.map((b) => ({ ...b, set: "open-field", crowd: 4 }));
+let fc = 0;
+const fieldTimeline = {
+  title: "Phase 11B Open Field Preview",
+  fps: FPS,
+  totalFrames: fieldBeats.length * BEAT,
+  beats: fieldBeats.map((b, i) => {
+    const beat = {
+      id: b.id, index: i, startFrame: fc, endFrame: fc + BEAT, durationFrames: BEAT,
+      narration: b.narration, set: b.set, cast: b.cast, crowd: b.crowd, shot: b.shot, light: b.light,
+      mood: script.mood, flash: false, kick: false,
+    };
+    fc += BEAT;
+    return beat;
+  }),
+};
+const fieldStills = [
+  ["field-medium", 40],
+  ["field-close", 100],
+  ["field-tracking", 160],
+  ["field-wide", 220],
+];
+
+// Phase 11C: the same four shots on the stage
+const stageBeats = script.beats.map((b) => ({ ...b, set: "stage", crowd: 4 }));
+let sc = 0;
+const stageTimeline = {
+  title: "Phase 11C Stage Preview",
+  fps: FPS,
+  totalFrames: stageBeats.length * BEAT,
+  beats: stageBeats.map((b, i) => {
+    const beat = {
+      id: b.id, index: i, startFrame: sc, endFrame: sc + BEAT, durationFrames: BEAT,
+      narration: b.narration, set: b.set, cast: b.cast, crowd: b.crowd, shot: b.shot, light: b.light,
+      mood: script.mood, flash: false, kick: false,
+    };
+    sc += BEAT;
+    return beat;
+  }),
+};
+const stageStills = [
+  ["stage-medium", 40],
+  ["stage-close", 100],
+  ["stage-tracking", 160],
+  ["stage-wide", 220],
+];
+
 if (process.argv.includes("--bench")) {
   const profEntries = [];
   const onBrowserLog = (log) => {
@@ -98,6 +170,20 @@ for (const [name, frame] of stills) {
   });
   console.log(`${name}: ${path.join(OUT, `${name}.png`)} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 }
+for (const [name, frame] of houseStills) {
+  const hcomp = await selectComposition({
+    serveUrl, id: "StoryShort", inputProps: { perf: "preview", timeline: houseTimeline },
+    browserExecutable: BROWSER_EXECUTABLE, chromiumOptions: { gl }, logLevel: "error",
+  });
+  await renderStill({
+    composition: hcomp, serveUrl, frame,
+    inputProps: { perf: "preview", timeline: houseTimeline },
+    output: path.join(OUT, `${name}.png`), overwrite: true,
+    puppeteerInstance: browser, chromiumOptions: { gl }, browserExecutable: BROWSER_EXECUTABLE,
+    imageFormat: "png", logLevel: "error",
+  });
+  console.log(`${name}: ${path.join(OUT, `${name}.png`)}`);
+}
 // one full-resolution still (draft preset = 1080x1920) for detail approval
 const compFhd = await selectComposition({
   serveUrl, id: "StoryShort", inputProps: { perf: "draft", timeline },
@@ -113,5 +199,69 @@ await renderStill({
 console.log(`medium-1080: ${path.join(OUT, "medium-1080.png")}`);
 fs.copyFileSync(path.join(OUT, "medium-1080.png"), path.join(OUT, "market-environment.png"));
 console.log(`market-environment: ${path.join(OUT, "market-environment.png")}`);
+const compHouseFhd = await selectComposition({
+  serveUrl, id: "StoryShort", inputProps: { perf: "draft", timeline: houseTimeline },
+  browserExecutable: BROWSER_EXECUTABLE, chromiumOptions: { gl }, logLevel: "error",
+});
+await renderStill({
+  composition: compHouseFhd, serveUrl, frame: 40,
+  inputProps: { perf: "draft", timeline: houseTimeline },
+  output: path.join(OUT, "house-environment.png"), overwrite: true,
+  puppeteerInstance: browser, chromiumOptions: { gl }, browserExecutable: BROWSER_EXECUTABLE,
+  imageFormat: "png", logLevel: "error",
+});
+console.log(`house-environment: ${path.join(OUT, "house-environment.png")}`);
+const compField = await selectComposition({
+  serveUrl, id: "StoryShort", inputProps: { perf: "preview", timeline: fieldTimeline },
+  browserExecutable: BROWSER_EXECUTABLE, chromiumOptions: { gl }, logLevel: "error",
+});
+for (const [name, frame] of fieldStills) {
+  await renderStill({
+    composition: compField, serveUrl, frame,
+    inputProps: { perf: "preview", timeline: fieldTimeline },
+    output: path.join(OUT, `${name}.png`), overwrite: true,
+    puppeteerInstance: browser, chromiumOptions: { gl }, browserExecutable: BROWSER_EXECUTABLE,
+    imageFormat: "png", logLevel: "error",
+  });
+  console.log(`${name}: ${path.join(OUT, `${name}.png`)}`);
+}
+const compFieldFhd = await selectComposition({
+  serveUrl, id: "StoryShort", inputProps: { perf: "draft", timeline: fieldTimeline },
+  browserExecutable: BROWSER_EXECUTABLE, chromiumOptions: { gl }, logLevel: "error",
+});
+await renderStill({
+  composition: compFieldFhd, serveUrl, frame: 40,
+  inputProps: { perf: "draft", timeline: fieldTimeline },
+  output: path.join(OUT, "field-environment.png"), overwrite: true,
+  puppeteerInstance: browser, chromiumOptions: { gl }, browserExecutable: BROWSER_EXECUTABLE,
+  imageFormat: "png", logLevel: "error",
+});
+console.log(`field-environment: ${path.join(OUT, "field-environment.png")}`);
+const compStage = await selectComposition({
+  serveUrl, id: "StoryShort", inputProps: { perf: "preview", timeline: stageTimeline },
+  browserExecutable: BROWSER_EXECUTABLE, chromiumOptions: { gl }, logLevel: "error",
+});
+for (const [name, frame] of stageStills) {
+  await renderStill({
+    composition: compStage, serveUrl, frame,
+    inputProps: { perf: "preview", timeline: stageTimeline },
+    output: path.join(OUT, `${name}.png`), overwrite: true,
+    puppeteerInstance: browser, chromiumOptions: { gl }, browserExecutable: BROWSER_EXECUTABLE,
+    imageFormat: "png", logLevel: "error",
+  });
+  console.log(`${name}: ${path.join(OUT, `${name}.png`)}`);
+}
+const compStageFhd = await selectComposition({
+  serveUrl, id: "StoryShort", inputProps: { perf: "draft", timeline: stageTimeline },
+  browserExecutable: BROWSER_EXECUTABLE, chromiumOptions: { gl }, logLevel: "error",
+});
+await renderStill({
+  composition: compStageFhd, serveUrl, frame: 40,
+  inputProps: { perf: "draft", timeline: stageTimeline },
+  output: path.join(OUT, "stage-environment.png"), overwrite: true,
+  puppeteerInstance: browser, chromiumOptions: { gl }, browserExecutable: BROWSER_EXECUTABLE,
+  imageFormat: "png", logLevel: "error",
+});
+console.log(`stage-environment: ${path.join(OUT, "stage-environment.png")}`);
 await browser.close(true);
 console.log("done");

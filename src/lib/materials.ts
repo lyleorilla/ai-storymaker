@@ -16,6 +16,14 @@ export interface SharedMaterials {
   sidewalk: THREE.MeshToonMaterial;
   glass: THREE.MeshToonMaterial;
   metal: THREE.MeshToonMaterial;
+  floorWood: THREE.MeshToonMaterial;
+  seamWood: THREE.MeshToonMaterial;
+  ceiling: THREE.MeshToonMaterial;
+  contactShadow: THREE.MeshToonMaterial;
+  meadow: THREE.MeshToonMaterial;
+  dirt: THREE.MeshToonMaterial;
+  hallFloor: THREE.MeshToonMaterial;
+  backdrop: THREE.MeshToonMaterial;
 }
 
 let cached: SharedMaterials | null = null;
@@ -37,6 +45,14 @@ export function getSharedMaterials(): SharedMaterials {
     sidewalk: new THREE.MeshToonMaterial({ color: 0xe3d5bc }),
     glass: new THREE.MeshToonMaterial({ color: 0x46586a }),
     metal: new THREE.MeshToonMaterial({ color: 0x6f7680 }),
+    floorWood: new THREE.MeshToonMaterial({ color: 0xc99a62, vertexColors: true }),
+    seamWood: new THREE.MeshToonMaterial({ color: 0x8a5f38 }),
+    ceiling: new THREE.MeshToonMaterial({ color: 0xe8dcc4 }),
+    contactShadow: new THREE.MeshToonMaterial({ color: 0x5f4534 }),
+    meadow: new THREE.MeshToonMaterial({ color: 0x6dbf4b, vertexColors: true }),
+    dirt: new THREE.MeshToonMaterial({ color: 0xc9a26b, vertexColors: true }),
+    hallFloor: new THREE.MeshToonMaterial({ color: 0x4a3a44 }),
+    backdrop: new THREE.MeshToonMaterial({ color: 0xbfe3f7 }),
     // White base so InstancedMesh.setColorAt() tints cleanly without multiplying against red
     awning: new THREE.MeshToonMaterial({ color: 0xffffff }),
   };
